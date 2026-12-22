@@ -1,8 +1,6 @@
-
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
-import axiosInstance from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
 
 const Login = () => {
@@ -25,18 +23,28 @@ const Login = () => {
     });
   };
 
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError("");
     setLoading(true);
 
     try {
-      await login(form.email, form.password);
+      const response = await login(form.email, form.password);
 
-      const destination =
-        location.state?.from?.pathname || "/home";
+      const loggedInUser = response.user;
 
-      navigate(destination, { replace: true });
+      if (loggedInUser.role === "provider") {
+        navigate("/provider-dashboard", { replace: true });
+
+      } else if (loggedInUser.role === "customer") {
+        navigate("/home", { replace: true });
+
+      } else {
+        setError("Invalid user role.");
+      }
+
     } catch (error) {
       setError(
         error.response?.data?.message ||
@@ -46,6 +54,7 @@ const Login = () => {
       setLoading(false);
     }
   };
+
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-10">
@@ -140,6 +149,7 @@ const Login = () => {
                   placeholder="Enter your password"
                   required
                   autoComplete="current-password"
+                  maxLength={72}
                   className="w-full rounded-xl border border-slate-200 py-3.5 pl-12 pr-12 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
                 />
 

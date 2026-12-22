@@ -1,30 +1,117 @@
-
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import axiosInstance from "../api/axiosInstance";
+import { useAuth } from "../context/AuthContext";
 
 function ProviderProfile() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const { user } = useAuth();
 
     const [activeTab, setActiveTab] = useState("About");
     const [isFavourite, setIsFavourite] = useState(false);
 
-    // Get actual selected provider
-    let provider = null;
-
-    try {
-        const providerData = localStorage.getItem("selectedProvider");
-        provider = providerData ? JSON.parse(providerData) : null;
-    } catch (error) {
-        console.error("Invalid provider data:", error);
-    }
+    const [provider, setProvider] = useState(null);
+    const [reviews, setReviews] = useState([]);
+    const [reviewsError, setReviewsError] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     const tabs = ["About", "Skills", "Reviews", "Gallery"];
 
-    // No demo provider
-    if (!provider) {
+    // Fetch actual provider from MongoDB
+    useEffect(() => {
+        const fetchProvider = async () => {
+            try {
+                setLoading(true);
+                setError("");
+
+                // First get ID from navigation state
+                let providerId = location.state?.providerId;
+
+                // If page is refreshed, get ID from localStorage
+                if (!providerId) {
+                    const savedProvider = localStorage.getItem("selectedProvider");
+
+                    if (savedProvider) {
+                        const parsedProvider = JSON.parse(savedProvider);
+                        providerId = parsedProvider._id || parsedProvider.id;
+                    }
+                }
+
+                if (!providerId) {
+                    setError("Provider ID not found. Please select a provider.");
+                    return;
+                }
+
+                const response = await axiosInstance.get(
+                    `/providers/${providerId}`
+                );
+
+                if (response.data.success && response.data.provider) {
+                    const savedProvider = response.data.provider;
+                    setProvider(savedProvider);
+
+                    // Update localStorage with latest MongoDB data
+                    localStorage.setItem(
+                        "selectedProvider",
+                        JSON.stringify(savedProvider)
+                    );
+
+                    try {
+                        const reviewsResponse = await axiosInstance.get(
+                            `/reviews/provider/${savedProvider._id}`
+                        );
+                        setReviews(reviewsResponse.data.reviews || []);
+                    } catch (reviewError) {
+                        setReviewsError(
+                            reviewError.response?.data?.message ||
+                            "Unable to load review details."
+                        );
+                    }
+                } else {
+                    setError("Provider not found.");
+                }
+
+            } catch (error) {
+                console.error(
+                    "Provider fetch error:",
+                    error.response?.data || error.message
+                );
+
+                setError(
+                    error.response?.data?.message ||
+                    "Unable to load provider profile."
+                );
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchProvider();
+    }, [location.state]);
+
+    // Loading UI
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600"></div>
+
+                    <p className="mt-4 text-sm font-medium text-gray-500">
+                        Loading provider profile...
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    // Error / Provider not found
+    if (error || !provider) {
         return (
             <div className="min-h-screen bg-gray-50 flex items-center justify-center p-5">
                 <div className="bg-white rounded-2xl p-8 text-center max-w-md w-full shadow-sm border border-gray-100">
+
                     <div className="text-6xl">👤</div>
 
                     <h2 className="text-xl font-bold text-gray-900 mt-4">
@@ -32,15 +119,16 @@ function ProviderProfile() {
                     </h2>
 
                     <p className="text-sm text-gray-500 mt-2">
-                        Please select a service provider to view their profile.
+                        {error || "This provider profile is unavailable."}
                     </p>
 
                     <button
-                        onClick={() => navigate("/providers")}
+                        onClick={() => navigate("/home")}
                         className="mt-6 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700"
                     >
-                        Back to Providers
+                        Back to Home
                     </button>
+
                 </div>
             </div>
         );
@@ -63,7 +151,6 @@ function ProviderProfile() {
             return;
         }
 
-        // Save provider for booking page
         localStorage.setItem(
             "selectedProvider",
             JSON.stringify(provider)
@@ -377,11 +464,40 @@ function ProviderProfile() {
 
                             </div>
 
-                            <p className="text-sm text-gray-500 mt-6">
-                                {reviewsCount > 0
-                                    ? "Review details will appear here when customers submit verified reviews."
-                                    : "This professional has not received any reviews yet."}
-                            </p>
+                            {reviewsError && (
+                                <p role="alert" className="mt-5 text-sm text-red-600">
+                                    {reviewsError}
+                                </p>
+                            )}
+
+                            {reviews.length ? (
+                                <div className="mt-5 space-y-3">
+                                    {reviews.map((review) => (
+                                        <article key={review._id} className="rounded-xl border border-gray-100 p-4">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <p className="font-semibold text-gray-900">
+                                                    {review.customerId?.name || "Customer"}
+                                                </p>
+                                                <p className="font-bold text-amber-600">
+                                                    {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
+                                                </p>
+                                            </div>
+                                            <p className="mt-2 whitespace-pre-wrap text-sm text-gray-600">
+                                                {review.comment || "No written comment."}
+                                            </p>
+                                            <p className="mt-2 text-xs text-gray-400">
+                                                {new Date(review.createdAt).toLocaleDateString("en-IN")}
+                                            </p>
+                                        </article>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="mt-6 text-sm text-gray-500">
+                                    {reviewsCount > 0
+                                        ? "Review details are not available yet."
+                                        : "This professional has not received any reviews yet."}
+                                </p>
+                            )}
 
                         </div>
                     )}
@@ -441,6 +557,7 @@ function ProviderProfile() {
             </main>
 
             {/* FIXED BOOKING BUTTON */}
+            {user?.role === "customer" && (
             <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50">
 
                 <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-4">
@@ -467,6 +584,7 @@ function ProviderProfile() {
 
                 </div>
             </div>
+            )}
 
         </div>
     );

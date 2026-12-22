@@ -1,367 +1,500 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import {
+  CalendarDays,
+  Clock,
+  MapPin,
+  User,
+  Phone,
+  IndianRupee,
+  FileText,
+  CheckCircle,
+  ArrowLeft,
+  ShieldCheck,
+  Loader2,
+  Wrench,
+} from "lucide-react";
 
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import axiosInstance from "../api/axiosInstance";
 
 function Booking() {
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-    const [date, setDate] = useState("");
-    const [time, setTime] = useState("");
-    const [address, setAddress] = useState("");
-    const [notes, setNotes] = useState("");
+  const [provider, setProvider] = useState(null);
 
-    // Get selected provider
-    let provider = null;
+  const [form, setForm] = useState({
+    bookingDate: "",
+    bookingTime: "",
+    address: "",
+    instructions: "",
+  });
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [bookingDetails, setBookingDetails] = useState(null);
+
+  // Get selected provider
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      try {
+        const storedProvider = localStorage.getItem("selectedProvider");
+
+        const selectedProvider =
+          location.state?.provider ||
+          (storedProvider ? JSON.parse(storedProvider) : null);
+
+        if (selectedProvider?._id) {
+          setProvider(selectedProvider);
+        } else {
+          setError("Please select a provider before booking.");
+        }
+      } catch (err) {
+        console.error("Provider loading error:", err);
+        setError("Unable to load provider details.");
+      }
+    });
+  }, [location.state]);
+
+  // Minimum booking date
+  const getTodayDate = () => {
+    const today = new Date();
+
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+  // Handle input changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
+    setError("");
+  };
+
+  // Create booking
+  const handleBooking = async (e) => {
+    e.preventDefault();
+
+    setError("");
+
+    if (!provider?._id) {
+      setError("Please select a valid provider.");
+      return;
+    }
+
+    if (
+      !form.bookingDate ||
+      !form.bookingTime ||
+      !form.address.trim()
+    ) {
+      setError("Please fill all required fields.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
-        const providerData = localStorage.getItem("selectedProvider");
-        provider = providerData ? JSON.parse(providerData) : null;
-    } catch (error) {
-        console.error("Provider data error:", error);
+      const response = await axiosInstance.post("/bookings", {
+        providerId: provider._id,
+        bookingDate: form.bookingDate,
+        bookingTime: form.bookingTime,
+        address: form.address.trim(),
+        instructions: form.instructions.trim(),
+      });
+
+      setBookingDetails(response.data.booking);
+      setSuccess(true);
+
+    } catch (err) {
+      console.error("Booking Error:", err);
+
+      setError(
+        err.response?.data?.message ||
+        "Booking failed. Please try again."
+      );
+    } finally {
+      setLoading(false);
     }
+  };
 
-    // Current date
-    const today = new Date().toLocaleDateString("en-CA");
-
-    // Handle booking
-    const handleBooking = () => {
-        if (!provider || !provider.id) {
-            alert("Please select a valid service provider.");
-            navigate("/providers");
-            return;
-        }
-
-        if (!provider.available) {
-            alert("This provider is currently unavailable.");
-            return;
-        }
-
-        if (!date || !time || !address.trim()) {
-            alert("Please fill all required booking details.");
-            return;
-        }
-
-        if (date < today) {
-            alert("Please select a valid future date.");
-            return;
-        }
-
-        try {
-            const existingBookings = JSON.parse(
-                localStorage.getItem("bookings") || "[]"
-            );
-
-            const booking = {
-                id: Date.now().toString(),
-                providerId: provider.id,
-                providerName: provider.name,
-                providerImage: provider.image || "",
-                customerName:
-                    localStorage.getItem("userName") || "Customer",
-                service: provider.service,
-                date,
-                time,
-                address: address.trim(),
-                notes: notes.trim(),
-                price: Number(provider.price) || 0,
-                status: "Requested",
-                createdAt: new Date().toISOString()
-            };
-
-            const updatedBookings = [
-                ...existingBookings,
-                booking
-            ];
-
-            localStorage.setItem(
-                "bookings",
-                JSON.stringify(updatedBookings)
-            );
-
-            // Keep latest booking for convenience
-            localStorage.setItem(
-                "booking",
-                JSON.stringify(booking)
-            );
-
-            alert("Service request sent successfully!");
-
-            navigate("/home");
-
-        } catch (error) {
-            console.error("Booking error:", error);
-            alert("Unable to save booking. Please try again.");
-        }
-    };
-
-    // Provider not selected
-    if (!provider) {
-        return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center p-5">
-
-                <div className="bg-white p-8 rounded-2xl text-center max-w-md w-full border border-gray-100">
-
-                    <div className="text-5xl">📅</div>
-
-                    <h2 className="text-xl font-bold text-gray-900 mt-4">
-                        No Provider Selected
-                    </h2>
-
-                    <p className="text-sm text-gray-500 mt-2">
-                        Please select a service provider before booking.
-                    </p>
-
-                    <button
-                        onClick={() => navigate("/providers")}
-                        className="mt-6 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700"
-                    >
-                        Find Providers
-                    </button>
-
-                </div>
-            </div>
-        );
-    }
-
+  // Success screen
+  if (success) {
     return (
-        <div className="min-h-screen bg-gray-50 pb-10">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-10">
 
-            {/* HEADER */}
-            <header className="bg-white border-b border-gray-100 sticky top-0 z-40">
+        <div className="bg-white w-full max-w-lg rounded-3xl shadow-xl p-8 text-center">
 
-                <div className="max-w-3xl mx-auto h-16 px-4 flex items-center gap-4">
+          <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <CheckCircle size={45} className="text-green-600" />
+          </div>
 
-                    <button
-                        onClick={() => navigate("/provider-profile")}
-                        className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-xl hover:bg-gray-200"
-                    >
-                        ←
-                    </button>
+          <h1 className="text-3xl font-bold text-slate-900 mb-3">
+            Booking Successful!
+          </h1>
 
-                    <h1 className="text-lg font-bold text-gray-900">
-                        Book Service
-                    </h1>
+          <p className="text-slate-500 mb-7">
+            Your service booking has been submitted successfully.
+            The provider will review your request.
+          </p>
 
-                </div>
-            </header>
+          <div className="bg-slate-50 rounded-2xl p-5 text-left space-y-3 mb-7">
 
-            <main className="max-w-3xl mx-auto px-4 py-6">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Provider</span>
+              <span className="font-semibold">
+                {provider?.name}
+              </span>
+            </div>
 
-                {/* SELECTED PROVIDER */}
-                <section className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Service</span>
+              <span className="font-semibold">
+                {bookingDetails?.service}
+              </span>
+            </div>
 
-                    <h2 className="font-bold text-gray-900 mb-4">
-                        Selected Professional
-                    </h2>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Amount</span>
+              <span className="font-bold text-green-600">
+                ₹{bookingDetails?.price}
+              </span>
+            </div>
 
-                    <div className="flex items-center gap-4">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Status</span>
+              <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold uppercase">
+                {bookingDetails?.status}
+              </span>
+            </div>
 
-                        <div className="w-20 h-20 rounded-xl bg-gray-100 overflow-hidden shrink-0">
+          </div>
 
-                            {provider.image ? (
-                                <img
-                                    src={provider.image}
-                                    alt={provider.name}
-                                    className="w-full h-full object-cover"
-                                />
-                            ) : (
-                                <div className="w-full h-full flex items-center justify-center text-4xl">
-                                    👤
-                                </div>
-                            )}
-
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-
-                            <h3 className="font-bold text-gray-900 text-lg truncate">
-                                {provider.name}
-                            </h3>
-
-                            <p className="text-sm text-blue-600 mt-1">
-                                {provider.service}
-                            </p>
-
-                            <p className="text-xs text-gray-500 mt-1">
-                                ⭐ {Number(provider.rating) > 0
-                                    ? Number(provider.rating).toFixed(1)
-                                    : "New Provider"}
-                            </p>
-
-                            <p className={`text-xs font-semibold mt-1 ${
-                                provider.available
-                                    ? "text-green-600"
-                                    : "text-red-500"
-                            }`}>
-                                {provider.available
-                                    ? "● Available"
-                                    : "● Busy"}
-                            </p>
-
-                        </div>
-
-                        <div className="text-right">
-                            <p className="text-xs text-gray-400">
-                                Starting Price
-                            </p>
-
-                            <p className="text-xl font-bold text-blue-700">
-                                ₹{provider.price ?? 0}
-                            </p>
-                        </div>
-
-                    </div>
-
-                </section>
-
-                {/* BOOKING FORM */}
-                <section className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 mt-5">
-
-                    <h2 className="text-lg font-bold text-gray-900">
-                        Booking Details
-                    </h2>
-
-                    <p className="text-sm text-gray-500 mt-1">
-                        Select your preferred date and time.
-                    </p>
-
-                    {/* DATE */}
-                    <div className="mt-6">
-
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Select Date *
-                        </label>
-
-                        <input
-                            type="date"
-                            min={today}
-                            value={date}
-                            onChange={(e) => setDate(e.target.value)}
-                            className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 bg-white"
-                        />
-
-                    </div>
-
-                    {/* TIME */}
-                    <div className="mt-5">
-
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Select Time *
-                        </label>
-
-                        <select
-                            value={time}
-                            onChange={(e) => setTime(e.target.value)}
-                            className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 bg-white"
-                        >
-
-                            <option value="">
-                                Select preferred time
-                            </option>
-
-                            <option value="10:00 AM">10:00 AM</option>
-                            <option value="12:00 PM">12:00 PM</option>
-                            <option value="02:00 PM">02:00 PM</option>
-                            <option value="04:00 PM">04:00 PM</option>
-                            <option value="06:00 PM">06:00 PM</option>
-                            <option value="08:00 PM">08:00 PM</option>
-
-                        </select>
-
-                    </div>
-
-                    {/* ADDRESS */}
-                    <div className="mt-5">
-
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Service Address *
-                        </label>
-
-                        <textarea
-                            rows="4"
-                            value={address}
-                            onChange={(e) => setAddress(e.target.value)}
-                            placeholder="Enter your complete address, house number, street, area and landmark..."
-                            className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 resize-none"
-                        />
-
-                    </div>
-
-                    {/* ADDITIONAL NOTES */}
-                    <div className="mt-5">
-
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                            Additional Instructions (Optional)
-                        </label>
-
-                        <textarea
-                            rows="3"
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            placeholder="Describe your problem or any special requirements..."
-                            className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 resize-none"
-                        />
-
-                    </div>
-
-                </section>
-
-                {/* PRICE SUMMARY */}
-                <section className="bg-white rounded-2xl border border-gray-100 p-5 mt-5">
-
-                    <h2 className="font-bold text-gray-900">
-                        Price Summary
-                    </h2>
-
-                    <div className="flex justify-between items-center mt-5">
-
-                        <span className="text-sm text-gray-500">
-                            Starting Service Price
-                        </span>
-
-                        <span className="font-semibold text-gray-900">
-                            ₹{Number(provider.price) || 0}
-                        </span>
-
-                    </div>
-
-                    <div className="border-t border-gray-100 mt-4 pt-4 flex justify-between items-center">
-
-                        <span className="font-bold text-gray-900">
-                            Estimated Total
-                        </span>
-
-                        <span className="text-xl font-bold text-blue-700">
-                            ₹{Number(provider.price) || 0}
-                        </span>
-
-                    </div>
-
-                    <p className="text-xs text-gray-400 mt-3">
-                        Final charges may vary depending on the work required.
-                    </p>
-
-                </section>
-
-                {/* CONFIRM BOOKING */}
-                <button
-                    onClick={handleBooking}
-                    disabled={!provider.available}
-                    className="w-full mt-6 py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-xl font-bold transition shadow-sm"
-                >
-                    {provider.available
-                        ? "Confirm Booking →"
-                        : "Provider Currently Unavailable"}
-                </button>
-
-                <p className="text-center text-xs text-gray-400 mt-3">
-                    Your service request will be saved after confirmation.
-                </p>
-
-            </main>
+          <button
+            onClick={() => navigate("/home")}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-semibold transition"
+          >
+            Back to Home
+          </button>
 
         </div>
+
+      </div>
     );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+
+      {/* Navbar */}
+      <nav className="bg-white border-b border-slate-200 px-5 py-4">
+
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+
+          <div className="flex items-center gap-3">
+
+            <button
+              onClick={() => navigate(-1)}
+              className="p-2 hover:bg-slate-100 rounded-lg"
+            >
+              <ArrowLeft size={21} />
+            </button>
+
+            <div>
+              <h1 className="text-xl font-bold text-blue-700">
+                Digital Chok
+              </h1>
+
+              <p className="text-xs text-slate-500">
+                Service Booking
+              </p>
+            </div>
+
+          </div>
+
+          <div className="flex items-center gap-2 text-green-600 text-sm font-medium">
+            <ShieldCheck size={19} />
+            Secure Booking
+          </div>
+
+        </div>
+
+      </nav>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+
+        {/* Heading */}
+        <div className="mb-9">
+
+          <h2 className="text-3xl md:text-4xl font-bold text-slate-900">
+            Book Your Service
+          </h2>
+
+          <p className="text-slate-500 mt-2">
+            Fill in your details and schedule your service.
+          </p>
+
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+          {/* Booking Form */}
+          <div className="lg:col-span-2">
+
+            <form
+              onSubmit={handleBooking}
+              className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 md:p-8"
+            >
+
+              <h3 className="text-xl font-bold text-slate-900 mb-7">
+                Booking Information
+              </h3>
+
+              {/* Date and Time */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+
+                <div>
+
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    <CalendarDays size={17} className="inline mr-2" />
+                    Booking Date *
+                  </label>
+
+                  <input
+                    type="date"
+                    name="bookingDate"
+                    min={getTodayDate()}
+                    value={form.bookingDate}
+                    onChange={handleChange}
+                    required
+                    className="w-full border border-slate-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+
+                </div>
+
+                <div>
+
+                  <label className="block text-sm font-semibold text-slate-700 mb-2">
+                    <Clock size={17} className="inline mr-2" />
+                    Booking Time *
+                  </label>
+
+                  <select
+                    name="bookingTime"
+                    value={form.bookingTime}
+                    onChange={handleChange}
+                    required
+                    className="w-full border border-slate-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+
+                    <option value="">Select Time</option>
+                    <option value="09:00 AM">09:00 AM</option>
+                    <option value="10:00 AM">10:00 AM</option>
+                    <option value="11:00 AM">11:00 AM</option>
+                    <option value="12:00 PM">12:00 PM</option>
+                    <option value="01:00 PM">01:00 PM</option>
+                    <option value="02:00 PM">02:00 PM</option>
+                    <option value="03:00 PM">03:00 PM</option>
+                    <option value="04:00 PM">04:00 PM</option>
+                    <option value="05:00 PM">05:00 PM</option>
+                    <option value="06:00 PM">06:00 PM</option>
+
+                  </select>
+
+                </div>
+
+              </div>
+
+              {/* Address */}
+              <div className="mb-6">
+
+                <label className="block text-sm font-semibold text-slate-700 mb-2">
+                  <MapPin size={17} className="inline mr-2" />
+                  Service Address *
+                </label>
+
+                <textarea
+                  name="address"
+                  value={form.address}
+                  onChange={handleChange}
+                  required
+                  rows="3"
+                  placeholder="Enter complete service address..."
+                  className="w-full border border-slate-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                />
+
+              </div>
+
+              {/* Instructions */}
+              <div className="mb-7">
+
+                <label className="block text-sm font-semibold text-slate-700 mb-2">
+                  <FileText size={17} className="inline mr-2" />
+                  Additional Instructions
+                </label>
+
+                <textarea
+                  name="instructions"
+                  value={form.instructions}
+                  onChange={handleChange}
+                  rows="3"
+                  placeholder="Describe your problem or special requirements..."
+                  className="w-full border border-slate-300 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                />
+
+              </div>
+
+              {/* Error */}
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-xl mb-6 text-sm">
+                  {error}
+                </div>
+              )}
+
+              {/* Submit */}
+              <button
+                type="submit"
+                disabled={loading || !provider}
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition"
+              >
+
+                {loading ? (
+                  <>
+                    <Loader2 size={20} className="animate-spin" />
+                    Processing Booking...
+                  </>
+                ) : (
+                  <>
+                    Confirm Booking
+                    <CheckCircle size={20} />
+                  </>
+                )}
+
+              </button>
+
+              <p className="text-center text-xs text-slate-400 mt-4">
+                Your booking request will be sent to the selected provider.
+              </p>
+
+            </form>
+
+          </div>
+
+          {/* Provider Summary */}
+          <div>
+
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sticky top-6">
+
+              <h3 className="text-xl font-bold text-slate-900 mb-6">
+                Booking Summary
+              </h3>
+
+              {provider ? (
+
+                <>
+
+                  <div className="mb-6">
+
+                    {provider.image ? (
+
+                      <img
+                        src={provider.image}
+                        alt={provider.name}
+                        className="w-full h-48 object-cover rounded-2xl"
+                      />
+
+                    ) : (
+
+                      <div className="w-full h-48 bg-blue-50 rounded-2xl flex items-center justify-center">
+                        <User size={65} className="text-blue-400" />
+                      </div>
+
+                    )}
+
+                  </div>
+
+                  <h4 className="text-xl font-bold text-slate-900">
+                    {provider.name}
+                  </h4>
+
+                  <p className="text-blue-600 font-medium mt-1">
+                    {provider.service}
+                  </p>
+
+                  <div className="border-t border-slate-200 my-5 pt-5 space-y-4">
+
+                    <div className="flex items-center gap-3 text-slate-600">
+                      <Wrench size={19} className="text-blue-500" />
+                      <span className="text-sm">
+                        {provider.experience || "Experience not specified"} years experience
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-slate-600">
+                      <MapPin size={19} className="text-blue-500" />
+                      <span className="text-sm">
+                        {provider.address || "Address not available"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-slate-600">
+                      <Phone size={19} className="text-blue-500" />
+                      <span className="text-sm">
+                        {provider.phone || "Phone not available"}
+                      </span>
+                    </div>
+
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-5">
+
+                    <div className="flex items-center justify-between">
+
+                      <span className="text-slate-600 font-medium">
+                        Service Price
+                      </span>
+
+                      <span className="text-2xl font-bold text-blue-700 flex items-center">
+                        <IndianRupee size={21} />
+                        {provider.price}
+                      </span>
+
+                    </div>
+
+                    <p className="text-xs text-slate-400 mt-2">
+                      Final charges may be confirmed with the provider.
+                    </p>
+
+                  </div>
+
+                </>
+
+              ) : (
+
+                <div className="text-center py-10 text-slate-500">
+                  Loading provider details...
+                </div>
+
+              )}
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </main>
+
+    </div>
+  );
 }
 
 export default Booking;

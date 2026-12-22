@@ -16,26 +16,34 @@ const signup = async (req, res) => {
       email,
       phone,
       password,
-      role,
+      role: requestedRole,
       address,
     } = req.body;
 
+    const hasText = (value, maxLength) =>
+      typeof value === "string" &&
+      value.trim().length > 0 &&
+      value.trim().length <= maxLength;
+
     if (
-      !name ||
-      !email ||
-      !phone ||
-      !password ||
-      !role ||
-      !address?.address ||
-      !address?.city ||
-      !address?.state ||
-      !address?.country
+      !hasText(name, 100) ||
+      !hasText(email, 254) ||
+      !hasText(phone, 24) ||
+      !hasText(requestedRole, 20) ||
+      !address ||
+      !hasText(address.address, 200) ||
+      !hasText(address.city, 100) ||
+      !hasText(address.state, 100) ||
+      !hasText(address.country, 100)
     ) {
       return res.status(400).json({
         success: false,
         message: "All fields are required",
       });
     }
+
+    const role = String(requestedRole || "").trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
 
     if (!["customer", "provider"].includes(role)) {
       return res.status(400).json({
@@ -44,8 +52,33 @@ const signup = async (req, res) => {
       });
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address",
+      });
+    }
+
+    if (!/^\+?[0-9\s()-]{7,24}$/.test(phone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid phone number",
+      });
+    }
+
+    if (
+      typeof password !== "string" ||
+      password.length < 8 ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters and no more than 72 bytes",
+      });
+    }
+
     const existingUser = await User.findOne({
-      email: email.toLowerCase().trim(),
+      email: normalizedEmail,
     });
 
     if (existingUser) {
@@ -59,16 +92,16 @@ const signup = async (req, res) => {
 
     const user = await User.create({
       name: name.trim(),
-      email: email.toLowerCase().trim(),
-      phone,
+      email: normalizedEmail,
+      phone: String(phone).trim(),
       password: hashedPassword,
       role,
 
       address: {
-        address: address.address,
-        city: address.city,
-        state: address.state,
-        country: address.country,
+        address: address.address.trim(),
+        city: address.city.trim(),
+        state: address.state.trim(),
+        country: address.country.trim(),
         latitude: address.latitude ?? null,
         longitude: address.longitude ?? null,
       },
@@ -90,6 +123,13 @@ const signup = async (req, res) => {
   } catch (error) {
     console.error("Signup Error:", error);
 
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already registered",
+      });
+    }
+
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -105,7 +145,12 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required",
@@ -123,10 +168,7 @@ const login = async (req, res) => {
       });
     }
 
-    const isMatch = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
       return res.status(401).json({
@@ -135,22 +177,26 @@ const login = async (req, res) => {
       });
     }
 
-    // Create a separate session for this device/browser
+    // Verify user role
+    const userRole = String(user.role || "").trim().toLowerCase();
+
+    if (!["customer", "provider"].includes(userRole)) {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid account role",
+      });
+    }
+
     const session = await Session.create({
       userId: user._id,
       refreshTokenHash: "initializing",
       userAgent: req.get("user-agent") || "Unknown",
       ipAddress: req.ip,
-      expiresAt: new Date(
-        Date.now() + 7 * 24 * 60 * 60 * 1000
-      ),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     });
 
     const accessToken = createAccessToken(user);
-    const refreshToken = createRefreshToken(
-      user,
-      session._id
-    );
+    const refreshToken = createRefreshToken(user, session._id);
 
     session.refreshTokenHash = hashToken(refreshToken);
     await session.save();
@@ -165,10 +211,11 @@ const login = async (req, res) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
-        role: user.role,
+        role: userRole,
         address: user.address,
       },
     });
+
   } catch (error) {
     console.error("Login error:", error);
 
@@ -178,8 +225,6 @@ const login = async (req, res) => {
     });
   }
 };
-
-
 
 
 const hashToken = (token) => {
@@ -193,7 +238,7 @@ const createAccessToken = (user) => {
   return jwt.sign(
     {
       userId: user._id.toString(),
-      role: user.role,
+      role: String(user.role).trim().toLowerCase(),
     },
     process.env.ACCESS_TOKEN_SECRET,
     {
@@ -436,10 +481,11 @@ const getMe = async (req, res) => {
         name: user.name,
         email: user.email,
         phone: user.phone,
-        role: user.role,
+        role: String(user.role).trim().toLowerCase(),
         address: user.address,
       },
     });
+
   } catch (error) {
     console.error("Get profile error:", error);
 

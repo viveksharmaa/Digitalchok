@@ -4,8 +4,8 @@ import { RefreshCw } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 
-const ProtectedRoute = () => {
-  const { isAuthenticated, checkingAuth } = useAuth();
+const ProtectedRoute = ({ roles }) => {
+  const { user, isAuthenticated, checkingAuth } = useAuth();
   const location = useLocation();
 
   if (checkingAuth) {
@@ -31,6 +31,15 @@ const ProtectedRoute = () => {
         to="/login"
         replace
         state={{ from: location }}
+      />
+    );
+  }
+
+  if (roles && !roles.includes(user.role)) {
+    return (
+      <Navigate
+        to={user.role === "provider" ? "/provider-dashboard" : "/home"}
+        replace
       />
     );
   }

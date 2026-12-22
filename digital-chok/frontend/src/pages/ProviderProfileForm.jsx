@@ -1,18 +1,24 @@
-
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axiosInstance from "../api/axiosInstance";
+import { useAuth } from "../context/AuthContext";
 
 function ProviderProfileForm() {
     const navigate = useNavigate();
+    const { user } = useAuth();
 
     const [profile, setProfile] = useState({
-        name: "",
-        phone: localStorage.getItem("phone") || "",
+        name: user?.name || "",
+        phone: user?.phone || localStorage.getItem("phone") || "",
         service: "",
         experience: "",
         price: "",
         description: "",
-        address: "",
+        address: [
+            user?.address?.address,
+            user?.address?.city,
+            user?.address?.state,
+        ].filter(Boolean).join(", "),
         skills: [],
         available: true,
         image: "",
@@ -48,29 +54,42 @@ function ProviderProfileForm() {
     // Load existing profile for editing
 
     useEffect(() => {
-        const editingId = localStorage.getItem(
-            "editingProviderProfileId"
-        );
+        const fetchMyProfile = async () => {
+            try {
+                const response = await axiosInstance.get(
+                    "/providers/my-profile"
+                );
 
-        if (!editingId) {
-            setIsEditing(false);
-            return;
-        }
+                const savedProfile = response.data.provider;
 
-        const savedProfiles = JSON.parse(
-            localStorage.getItem("providerProfiles") || "[]"
-        );
+                if (savedProfile) {
+                    setProfile({
+                        name: savedProfile.name || "",
+                        phone: savedProfile.phone || "",
+                        service: savedProfile.service || "",
+                        experience: savedProfile.experience || "",
+                        price: savedProfile.price || "",
+                        description: savedProfile.description || "",
+                        address: savedProfile.address || "",
+                        skills: savedProfile.skills || [],
+                        available: savedProfile.available ?? true,
+                        image: savedProfile.image || "",
+                        gallery: savedProfile.gallery || []
+                    });
 
-        const savedProfile = savedProfiles.find(
-            (item) => item.id === editingId
-        );
+                    setPreview(savedProfile.image || "");
+                    setGalleryPreview(savedProfile.gallery || []);
+                    setIsEditing(true);
+                }
+            } catch (error) {
+                console.error(
+                    "Profile fetching error:",
+                    error.response?.data || error.message
+                );
+            }
+        };
 
-        if (savedProfile) {
-            setProfile(savedProfile);
-            setPreview(savedProfile.image || "");
-            setGalleryPreview(savedProfile.gallery || []);
-            setIsEditing(true);
-        }
+        fetchMyProfile();
     }, []);
 
     // Handle input changes
@@ -196,88 +215,65 @@ function ProviderProfileForm() {
 
     // Save profile
 
-    const handleSubmit = (e) => {
-        e.preventDefault();
+    const handleSubmit = async (e) => {
+    e.preventDefault();
 
-        if (
-            !profile.name.trim() ||
-            !profile.phone.trim() ||
-            !profile.service ||
-            !profile.price ||
-            !profile.address.trim()
-        ) {
-            alert("Please fill all required fields.");
-            return;
-        }
+    if (
+        !profile.name.trim() ||
+        !profile.phone.trim() ||
+        !profile.service ||
+        !profile.price ||
+        !profile.address.trim()
+    ) {
+        alert("Please fill all required fields.");
+        return;
+    }
 
-        if (!/^\d{10}$/.test(profile.phone)) {
-            alert("Enter a valid 10 digit phone number.");
-            return;
-        }
+    if (!/^\d{10}$/.test(profile.phone)) {
+        alert("Enter a valid 10 digit phone number.");
+        return;
+    }
 
-        try {
-            const existingProfiles = JSON.parse(
-                localStorage.getItem("providerProfiles") || "[]"
-            );
+    if (Number(profile.price) <= 0) {
+        alert("Price must be greater than zero.");
+        return;
+    }
 
-            const editingId = localStorage.getItem(
-                "editingProviderProfileId"
-            );
+    try {
+        const profileData = {
+            ...profile,
+            price: Number(profile.price),
+            experience: profile.experience || "Beginner",
+            skills: profile.skills || [],
+            gallery: profile.gallery || []
+        };
 
-            const oldProfile = existingProfiles.find(
-                (item) => item.id === editingId
-            );
+        const response = await axiosInstance.post(
+            "/providers/save",
+            profileData
+        );
 
-            const finalProfile = {
-                ...profile,
-                id: editingId || Date.now().toString(),
-                price: Number(profile.price),
-                experience: profile.experience || "Beginner",
-                rating: oldProfile?.rating || 0,
-                reviews: oldProfile?.reviews || 0,
-                verified: oldProfile?.verified || false,
-                createdAt: oldProfile?.createdAt || new Date().toISOString(),
-            };
-
-            let updatedProfiles;
-
-            if (editingId) {
-                updatedProfiles = existingProfiles.map((item) =>
-                    item.id === editingId ? finalProfile : item
-                );
-            } else {
-                updatedProfiles = [
-                    ...existingProfiles,
-                    finalProfile
-                ];
-            }
-
-            localStorage.setItem(
-                "providerProfiles",
-                JSON.stringify(updatedProfiles)
-            );
-
-            localStorage.setItem(
-                "ownProviderProfile",
-                JSON.stringify(finalProfile)
-            );
-
-            localStorage.removeItem("editingProviderProfileId");
-
-            localStorage.setItem("role", "provider");
-
+        if (response.data.success) {
             alert(
-                editingId
+                isEditing
                     ? "Profile updated successfully!"
-                    : "New provider profile created successfully!"
+                    : "Provider profile created successfully!"
             );
 
             navigate("/provider-dashboard");
-
-        } catch (error) {
-            alert("Storage limit reached. Please use smaller images.");
         }
-    };
+    } catch (error) {
+        console.error(
+            "Save profile error:",
+            error.response?.data || error.message
+        );
+
+        alert(
+            error.response?.data?.message ||
+            "Unable to save provider profile. Please try again."
+        );
+    }
+};
 
     return (
         <div className="min-h-screen bg-gray-50 pb-10">
@@ -530,8 +526,8 @@ function ProviderProfileForm() {
                                         type="button"
                                         onClick={() => handleSkillChange(skill)}
                                         className={`px-4 py-2 rounded-full text-sm border transition ${profile.skills.includes(skill)
-                                                ? "bg-blue-600 text-white border-blue-600"
-                                                : "bg-white text-gray-600 border-gray-200"
+                                            ? "bg-blue-600 text-white border-blue-600"
+                                            : "bg-white text-gray-600 border-gray-200"
                                             }`}
                                     >
                                         {profile.skills.includes(skill) ? "✓ " : "+ "}
