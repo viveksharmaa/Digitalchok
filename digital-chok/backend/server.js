@@ -12,6 +12,7 @@ const authRoutes = require("./routes/authRoutes");
 const providerRoutes = require("./routes/providerRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
+const serviceRoutes = require("./routes/serviceRoutes");
 
 const app = express();
 const allowedOrigins = [
@@ -27,7 +28,6 @@ app.use(cors({
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
-app.use(cors({ origin: allowedOrigins, credentials: true }));
 
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
@@ -70,6 +70,7 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/providers", providerRoutes);
 app.use("/api/v1/bookings", bookingRoutes);
 app.use("/api/v1/reviews", reviewRoutes);
+app.use("/api/v1/services", serviceRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

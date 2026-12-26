@@ -45,7 +45,7 @@ const signup = async (req, res) => {
     const role = String(requestedRole || "").trim().toLowerCase();
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (!["customer", "provider"].includes(role)) {
+    if (!["customer", "provider"].includes(userRole)) {
       return res.status(400).json({
         success: false,
         message: "Invalid role",
@@ -180,7 +180,7 @@ const login = async (req, res) => {
     // Verify user role
     const userRole = String(user.role || "").trim().toLowerCase();
 
-    if (!["customer", "provider"].includes(userRole)) {
+    if (!["customer", "provider", "admin"].includes(userRole)) {
       return res.status(403).json({
         success: false,
         message: "Invalid account role",

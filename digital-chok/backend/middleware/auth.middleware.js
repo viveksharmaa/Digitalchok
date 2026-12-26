@@ -1,4 +1,3 @@
-
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
@@ -26,6 +25,7 @@ const verifyAuth = async (req, res, next) => {
                 message: "Invalid user information in token",
             });
         }
+
     } catch (error) {
         if (error.name === "TokenExpiredError") {
             return res.status(401).json({
@@ -36,6 +36,7 @@ const verifyAuth = async (req, res, next) => {
         }
 
         console.error("Authentication Error:", error.message);
+
         return res.status(401).json({
             success: false,
             message: "Invalid authentication",
@@ -54,7 +55,7 @@ const verifyAuth = async (req, res, next) => {
 
         const role = String(user.role || "").trim().toLowerCase();
 
-        if (!["customer", "provider"].includes(role)) {
+        if (!["customer", "provider", "admin"].includes(role)) {
             return res.status(403).json({
                 success: false,
                 message: "Invalid account role",
@@ -66,9 +67,10 @@ const verifyAuth = async (req, res, next) => {
             role,
         };
 
-        next();
+        return next();
+
     } catch (error) {
-        next(error);
+        return next(error);
     }
 };
 

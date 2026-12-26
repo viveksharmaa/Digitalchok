@@ -1,5 +1,21 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+    ArrowLeft,
+    User,
+    Camera,
+    Upload,
+    X,
+    CheckCircle,
+    BriefcaseBusiness,
+    MapPin,
+    Loader2,
+    ImagePlus,
+    Trash2,
+    Clock,
+    IndianRupee,
+} from "lucide-react";
+
 import axiosInstance from "../api/axiosInstance";
 import { useAuth } from "../context/AuthContext";
 
@@ -22,13 +38,17 @@ function ProviderProfileForm() {
         skills: [],
         available: true,
         image: "",
-        gallery: []
+        gallery: [],
     });
 
     const [preview, setPreview] = useState("");
     const [galleryPreview, setGalleryPreview] = useState([]);
 
     const [isEditing, setIsEditing] = useState(false);
+    const [fetching, setFetching] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
 
     const serviceOptions = [
         "Electrician",
@@ -40,7 +60,7 @@ function ProviderProfileForm() {
         "Mechanic",
         "RO Repair",
         "Appliance Repair",
-        "Other"
+        "Other",
     ];
 
     const skillOptions = [
@@ -48,10 +68,10 @@ function ProviderProfileForm() {
         "Installation",
         "Maintenance",
         "Inspection",
-        "Emergency Service"
+        "Emergency Service",
     ];
 
-    // Load existing profile for editing
+    // FETCH EXISTING PROFILE
 
     useEffect(() => {
         const fetchMyProfile = async () => {
@@ -63,241 +83,324 @@ function ProviderProfileForm() {
                 const savedProfile = response.data.provider;
 
                 if (savedProfile) {
-                    setProfile({
+                    const updatedProfile = {
                         name: savedProfile.name || "",
                         phone: savedProfile.phone || "",
                         service: savedProfile.service || "",
                         experience: savedProfile.experience || "",
-                        price: savedProfile.price || "",
+                        price: savedProfile.price ?? "",
                         description: savedProfile.description || "",
                         address: savedProfile.address || "",
                         skills: savedProfile.skills || [],
                         available: savedProfile.available ?? true,
                         image: savedProfile.image || "",
-                        gallery: savedProfile.gallery || []
-                    });
+                        gallery: savedProfile.gallery || [],
+                    };
 
-                    setPreview(savedProfile.image || "");
-                    setGalleryPreview(savedProfile.gallery || []);
+                    setProfile(updatedProfile);
+                    setPreview(updatedProfile.image);
+                    setGalleryPreview(updatedProfile.gallery);
                     setIsEditing(true);
                 }
-            } catch (error) {
-                console.error(
-                    "Profile fetching error:",
-                    error.response?.data || error.message
-                );
+            } catch (err) {
+                // 404 means provider has not created a profile yet.
+                if (err.response?.status !== 404) {
+                    console.error(
+                        "Profile fetching error:",
+                        err.response?.data || err.message
+                    );
+                }
+            } finally {
+                setFetching(false);
             }
         };
 
         fetchMyProfile();
     }, []);
 
-    // Handle input changes
+    // HANDLE INPUT CHANGE
 
     const handleChange = (e) => {
         const { name, value } = e.target;
 
         setProfile((prev) => ({
             ...prev,
-            [name]: value
+            [name]: value,
         }));
+
+        setError("");
     };
 
-    // Profile image selection
+    // READ IMAGE FILE
 
-    const handleImageChange = (e) => {
-        const file = e.target.files[0];
+    const readImage = (file) => {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(
+                new Error("Unable to read image.")
+            );
+
+            reader.readAsDataURL(file);
+        });
+    };
+
+    // PROFILE IMAGE UPLOAD
+
+    const handleImageChange = async (e) => {
+        const file = e.target.files?.[0];
 
         if (!file) return;
 
         if (!file.type.startsWith("image/")) {
-            alert("Please select a valid image.");
+            setError("Please select a valid image.");
+            e.target.value = "";
             return;
         }
 
         if (file.size > 2 * 1024 * 1024) {
-            alert("Profile image must be smaller than 2 MB.");
+            setError("Profile image must be smaller than 2 MB.");
+            e.target.value = "";
             return;
         }
 
-        const reader = new FileReader();
+        try {
+            const image = await readImage(file);
 
-        reader.onload = () => {
-            setPreview(reader.result);
+            setPreview(image);
 
             setProfile((prev) => ({
                 ...prev,
-                image: reader.result
+                image,
             }));
-        };
 
-        reader.readAsDataURL(file);
+            setError("");
+        } catch {
+            setError("Unable to process profile image.");
+        }
+
+        e.target.value = "";
     };
 
-    // Remove profile image
+    // REMOVE PROFILE IMAGE
 
     const removeImage = () => {
         setPreview("");
 
         setProfile((prev) => ({
             ...prev,
-            image: ""
+            image: "",
         }));
     };
 
-    // Select skills
+    // SKILLS SELECTION
 
     const handleSkillChange = (skill) => {
         setProfile((prev) => ({
             ...prev,
             skills: prev.skills.includes(skill)
                 ? prev.skills.filter((item) => item !== skill)
-                : [...prev.skills, skill]
+                : [...prev.skills, skill],
         }));
     };
 
-    // Gallery image selection
+    // GALLERY UPLOAD
 
-    const handleGalleryChange = (e) => {
-        const files = Array.from(e.target.files);
+    const handleGalleryChange = async (e) => {
+        const files = Array.from(e.target.files || []);
+
+        if (!files.length) return;
 
         if (files.length + galleryPreview.length > 5) {
-            alert("You can upload maximum 5 gallery images.");
+            setError("You can upload a maximum of 5 gallery images.");
+            e.target.value = "";
             return;
         }
 
-        const validFiles = files.filter((file) => {
-            if (!file.type.startsWith("image/")) return false;
+        const validFiles = [];
 
-            if (file.size > 2 * 1024 * 1024) {
-                alert(`${file.name} is larger than 2 MB.`);
-                return false;
+        for (const file of files) {
+            if (!file.type.startsWith("image/")) {
+                setError(`${file.name} is not a valid image.`);
+                continue;
             }
 
-            return true;
-        });
+            if (file.size > 2 * 1024 * 1024) {
+                setError(`${file.name} must be smaller than 2 MB.`);
+                continue;
+            }
 
-        Promise.all(
-            validFiles.map((file) => {
-                return new Promise((resolve) => {
-                    const reader = new FileReader();
+            validFiles.push(file);
+        }
 
-                    reader.onload = () => resolve(reader.result);
-                    reader.readAsDataURL(file);
-                });
-            })
-        ).then((images) => {
+        try {
+            const images = await Promise.all(
+                validFiles.map(readImage)
+            );
+
             setGalleryPreview((prev) => [...prev, ...images]);
 
             setProfile((prev) => ({
                 ...prev,
-                gallery: [...prev.gallery, ...images]
+                gallery: [...prev.gallery, ...images],
             }));
-        });
+
+            if (images.length > 0) {
+                setError("");
+            }
+        } catch {
+            setError("Unable to process gallery images.");
+        }
 
         e.target.value = "";
     };
 
-    // Remove gallery image
+    // REMOVE GALLERY IMAGE
 
     const removeGalleryImage = (index) => {
-        const updatedImages = galleryPreview.filter(
-            (_, i) => i !== index
+        setGalleryPreview((prev) =>
+            prev.filter((_, i) => i !== index)
         );
-
-        setGalleryPreview(updatedImages);
 
         setProfile((prev) => ({
             ...prev,
-            gallery: updatedImages
+            gallery: prev.gallery.filter((_, i) => i !== index),
         }));
     };
 
-    // Save profile
+    // SUBMIT PROFILE
 
     const handleSubmit = async (e) => {
-    e.preventDefault();
+        e.preventDefault();
 
-    if (
-        !profile.name.trim() ||
-        !profile.phone.trim() ||
-        !profile.service ||
-        !profile.price ||
-        !profile.address.trim()
-    ) {
-        alert("Please fill all required fields.");
-        return;
-    }
+        if (saving) return;
 
-    if (!/^\d{10}$/.test(profile.phone)) {
-        alert("Enter a valid 10 digit phone number.");
-        return;
-    }
+        setError("");
+        setSuccess("");
 
-    if (Number(profile.price) <= 0) {
-        alert("Price must be greater than zero.");
-        return;
-    }
+        if (
+            !profile.name.trim() ||
+            !profile.phone.trim() ||
+            !profile.service ||
+            !profile.price ||
+            !profile.address.trim()
+        ) {
+            setError("Please fill all required fields.");
+            return;
+        }
 
-    try {
-        const profileData = {
-            ...profile,
-            price: Number(profile.price),
-            experience: profile.experience || "Beginner",
-            skills: profile.skills || [],
-            gallery: profile.gallery || []
-        };
+        if (!/^\d{10}$/.test(profile.phone.trim())) {
+            setError("Enter a valid 10 digit mobile number.");
+            return;
+        }
 
-        const response = await axiosInstance.post(
-            "/providers/save",
-            profileData
-        );
+        if (
+            !Number.isFinite(Number(profile.price)) ||
+            Number(profile.price) <= 0
+        ) {
+            setError("Price must be greater than zero.");
+            return;
+        }
 
-        if (response.data.success) {
-            alert(
-                isEditing
-                    ? "Profile updated successfully!"
-                    : "Provider profile created successfully!"
+        if (profile.gallery.length > 5) {
+            setError("You can upload a maximum of 5 gallery images.");
+            return;
+        }
+
+        try {
+            setSaving(true);
+
+            const profileData = {
+                ...profile,
+                name: profile.name.trim(),
+                phone: profile.phone.trim(),
+                address: profile.address.trim(),
+                price: Number(profile.price),
+                experience: profile.experience.trim() || "Beginner",
+                skills: profile.skills || [],
+                gallery: profile.gallery || [],
+            };
+
+            const response = await axiosInstance.post(
+                "/providers/save",
+                profileData
             );
 
-            navigate("/provider-dashboard");
-        }
-    } catch (error) {
-        console.error(
-            "Save profile error:",
-            error.response?.data || error.message
-        );
+            if (response.data.success) {
+                setSuccess(
+                    isEditing
+                        ? "Profile updated successfully!"
+                        : "Provider profile created successfully!"
+                );
 
-        alert(
-            error.response?.data?.message ||
-            "Unable to save provider profile. Please try again."
+                setTimeout(() => {
+                    navigate("/provider-dashboard");
+                }, 1000);
+            } else {
+                setError(
+                    response.data.message || "Unable to save profile."
+                );
+            }
+        } catch (err) {
+            console.error(
+                "Save profile error:",
+                err.response?.data || err.message
+            );
+
+            setError(
+                err.response?.data?.message ||
+                "Unable to save provider profile. Please try again."
+            );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // LOADING SCREEN
+
+    if (fetching) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-slate-50">
+                <div className="text-center">
+                    <Loader2
+                        size={38}
+                        className="mx-auto animate-spin text-blue-600"
+                    />
+
+                    <p className="mt-4 font-semibold text-slate-600">
+                        Loading your profile...
+                    </p>
+                </div>
+            </div>
         );
     }
-};
 
     return (
-        <div className="min-h-screen bg-gray-50 pb-10">
+        <div className="min-h-screen bg-slate-50 pb-12">
 
             {/* HEADER */}
 
-            <header className="bg-white border-b border-gray-100 sticky top-0 z-40">
+            <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
 
-                <div className="max-w-4xl mx-auto px-4 h-16 flex items-center gap-4">
+                <div className="mx-auto flex h-16 max-w-5xl items-center gap-4 px-4">
 
                     <button
                         type="button"
                         onClick={() => navigate(-1)}
-                        className="w-10 h-10 rounded-full bg-gray-100 text-xl"
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200"
                     >
-                        ←
+                        <ArrowLeft size={20} />
                     </button>
 
                     <div>
-                        <h1 className="font-bold text-gray-900">
-                            {isEditing ? "Edit Your Profile" : "Create Your Profile"}
+                        <h1 className="font-bold text-slate-900">
+                            {isEditing
+                                ? "Edit Your Profile"
+                                : "Create Your Profile"}
                         </h1>
 
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-slate-500">
                             Build your professional identity
                         </p>
                     </div>
@@ -306,43 +409,97 @@ function ProviderProfileForm() {
 
             </header>
 
+            <main className="mx-auto max-w-5xl px-4 py-8">
 
-            <main className="max-w-4xl mx-auto px-4 py-7">
+                {/* INTRO */}
+
+                <div className="mb-8">
+
+                    <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700">
+                        <BriefcaseBusiness size={15} />
+                        Provider Registration
+                    </div>
+
+                    <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                        {isEditing
+                            ? "Update Your Professional Profile"
+                            : "Create Your Professional Profile"}
+                    </h2>
+
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                        Add your professional details, services and previous
+                        work so customers can discover and trust your services.
+                    </p>
+
+                </div>
+
+                {/* ERROR MESSAGE */}
+
+                {error && (
+                    <div
+                        role="alert"
+                        className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+                    >
+                        <X size={18} className="mt-0.5 shrink-0" />
+                        {error}
+                    </div>
+                )}
+
+                {/* SUCCESS MESSAGE */}
+
+                {success && (
+                    <div
+                        role="status"
+                        className="mb-6 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-semibold text-green-700"
+                    >
+                        <CheckCircle size={19} />
+                        {success}
+                    </div>
+                )}
 
                 <form onSubmit={handleSubmit} className="space-y-6">
 
                     {/* PROFILE PHOTO */}
 
-                    <section className="bg-white rounded-2xl p-5 sm:p-7 border border-gray-100">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-                        <h2 className="text-lg font-bold text-gray-900">
-                            Profile Photo
-                        </h2>
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
+                                <User size={22} />
+                            </div>
 
-                        <p className="text-sm text-gray-500 mt-1">
-                            Upload a clear photo so customers can recognize you.
-                        </p>
+                            <div>
+                                <h3 className="font-bold text-slate-900">
+                                    Profile Photo
+                                </h3>
 
-                        <div className="mt-6 flex flex-col sm:flex-row items-center gap-5">
+                                <p className="text-xs text-slate-500">
+                                    Upload a clear professional photo.
+                                </p>
+                            </div>
+                        </div>
 
-                            <div className="w-32 h-32 rounded-2xl bg-blue-50 border-2 border-dashed border-blue-200 overflow-hidden flex items-center justify-center">
+                        <div className="mt-6 flex flex-col items-center gap-5 sm:flex-row">
+
+                            <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50">
 
                                 {preview ? (
                                     <img
                                         src={preview}
                                         alt="Profile preview"
-                                        className="w-full h-full object-cover"
+                                        className="h-full w-full object-cover"
                                     />
                                 ) : (
-                                    <span className="text-5xl">👤</span>
+                                    <User size={55} className="text-blue-300" />
                                 )}
 
                             </div>
 
-                            <div className="flex flex-wrap gap-3">
+                            <div className="flex flex-wrap justify-center gap-3 sm:justify-start">
 
-                                <label className="cursor-pointer px-5 py-3 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700">
 
+                                    <Upload size={17} />
                                     Upload Photo
 
                                     <input
@@ -358,13 +515,14 @@ function ProviderProfileForm() {
                                     <button
                                         type="button"
                                         onClick={removeImage}
-                                        className="px-5 py-3 bg-red-50 text-red-600 rounded-xl text-sm font-semibold"
+                                        className="inline-flex items-center gap-2 rounded-xl bg-red-50 px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-100"
                                     >
-                                        Remove Photo
+                                        <Trash2 size={16} />
+                                        Remove
                                     </button>
                                 )}
 
-                                <p className="w-full text-xs text-gray-400">
+                                <p className="w-full text-xs text-slate-400">
                                     JPG, PNG or WEBP · Maximum 2 MB
                                 </p>
 
@@ -374,19 +532,22 @@ function ProviderProfileForm() {
 
                     </section>
 
-
                     {/* PERSONAL INFORMATION */}
 
-                    <section className="bg-white rounded-2xl p-5 sm:p-7 border border-gray-100">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-                        <h2 className="text-lg font-bold text-gray-900">
+                        <h3 className="text-lg font-bold text-slate-900">
                             Personal Information
-                        </h2>
+                        </h3>
 
-                        <div className="grid sm:grid-cols-2 gap-5 mt-5">
+                        <p className="mt-1 text-sm text-slate-500">
+                            Enter your basic contact details.
+                        </p>
+
+                        <div className="mt-6 grid gap-5 sm:grid-cols-2">
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Full Name *
                                 </label>
 
@@ -395,23 +556,31 @@ function ProviderProfileForm() {
                                     value={profile.name}
                                     onChange={handleChange}
                                     placeholder="Enter your full name"
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500"
+                                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                     required
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Mobile Number *
                                 </label>
 
                                 <input
+                                    type="tel"
                                     name="phone"
                                     value={profile.phone}
-                                    onChange={handleChange}
+                                    onChange={(e) => {
+                                        const value = e.target.value.replace(/\D/g, "").slice(0, 10);
+
+                                        setProfile((prev) => ({
+                                            ...prev,
+                                            phone: value,
+                                        }));
+                                    }}
                                     maxLength={10}
                                     placeholder="10 digit mobile number"
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500"
+                                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                     required
                                 />
                             </div>
@@ -420,19 +589,30 @@ function ProviderProfileForm() {
 
                     </section>
 
-
                     {/* PROFESSIONAL INFORMATION */}
 
-                    <section className="bg-white rounded-2xl p-5 sm:p-7 border border-gray-100">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-                        <h2 className="text-lg font-bold text-gray-900">
-                            Professional Information
-                        </h2>
-
-                        <div className="grid sm:grid-cols-2 gap-5 mt-5">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
+                                <BriefcaseBusiness size={22} />
+                            </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <h3 className="font-bold text-slate-900">
+                                    Professional Information
+                                </h3>
+
+                                <p className="text-xs text-slate-500">
+                                    Tell customers about your services.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+
+                            <div>
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Service Category *
                                 </label>
 
@@ -440,10 +620,12 @@ function ProviderProfileForm() {
                                     name="service"
                                     value={profile.service}
                                     onChange={handleChange}
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-white outline-none focus:border-blue-500"
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                     required
                                 >
-                                    <option value="">Select your service</option>
+                                    <option value="">
+                                        Select your service
+                                    </option>
 
                                     {serviceOptions.map((service) => (
                                         <option key={service} value={service}>
@@ -455,38 +637,52 @@ function ProviderProfileForm() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Experience
                                 </label>
 
-                                <input
-                                    name="experience"
-                                    value={profile.experience}
-                                    onChange={handleChange}
-                                    placeholder="e.g. 5 Years"
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500"
-                                />
+                                <div className="relative">
+                                    <Clock
+                                        size={17}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    />
+
+                                    <input
+                                        name="experience"
+                                        value={profile.experience}
+                                        onChange={handleChange}
+                                        placeholder="e.g. 5 Years"
+                                        className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                    />
+                                </div>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Starting Price (₹) *
                                 </label>
 
-                                <input
-                                    type="number"
-                                    min="1"
-                                    name="price"
-                                    value={profile.price}
-                                    onChange={handleChange}
-                                    placeholder="Enter starting price"
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500"
-                                    required
-                                />
+                                <div className="relative">
+                                    <IndianRupee
+                                        size={17}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    />
+
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        name="price"
+                                        value={profile.price}
+                                        onChange={handleChange}
+                                        placeholder="Enter starting price"
+                                        className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                        required
+                                    />
+                                </div>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium mb-2">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
                                     Availability
                                 </label>
 
@@ -496,56 +692,62 @@ function ProviderProfileForm() {
                                     onChange={(e) =>
                                         setProfile((prev) => ({
                                             ...prev,
-                                            available: e.target.value === "true"
+                                            available: e.target.value === "true",
                                         }))
                                     }
-                                    className="w-full border border-gray-200 rounded-xl px-4 py-3 bg-white outline-none focus:border-blue-500"
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                 >
-                                    <option value="true">Available</option>
-                                    <option value="false">Busy</option>
+                                    <option value="true">
+                                        Available
+                                    </option>
+
+                                    <option value="false">
+                                        Busy / Unavailable
+                                    </option>
                                 </select>
                             </div>
 
                         </div>
 
-
                         {/* SKILLS */}
 
-                        <div className="mt-6">
+                        <div className="mt-7">
 
-                            <label className="block text-sm font-semibold mb-3">
+                            <label className="mb-3 block text-sm font-semibold text-slate-700">
                                 Your Skills
                             </label>
 
                             <div className="flex flex-wrap gap-2">
 
-                                {skillOptions.map((skill) => (
+                                {skillOptions.map((skill) => {
+                                    const selected = profile.skills.includes(skill);
 
-                                    <button
-                                        key={skill}
-                                        type="button"
-                                        onClick={() => handleSkillChange(skill)}
-                                        className={`px-4 py-2 rounded-full text-sm border transition ${profile.skills.includes(skill)
-                                            ? "bg-blue-600 text-white border-blue-600"
-                                            : "bg-white text-gray-600 border-gray-200"
+                                    return (
+                                        <button
+                                            key={skill}
+                                            type="button"
+                                            onClick={() => handleSkillChange(skill)}
+                                            className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
+                                                selected
+                                                    ? "border-blue-600 bg-blue-600 text-white"
+                                                    : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50"
                                             }`}
-                                    >
-                                        {profile.skills.includes(skill) ? "✓ " : "+ "}
-                                        {skill}
-                                    </button>
-
-                                ))}
+                                        >
+                                            {selected ? "✓ " : "+ "}
+                                            {skill}
+                                        </button>
+                                    );
+                                })}
 
                             </div>
 
                         </div>
 
-
                         {/* ABOUT */}
 
-                        <div className="mt-6">
+                        <div className="mt-7">
 
-                            <label className="block text-sm font-medium mb-2">
+                            <label className="mb-2 block text-sm font-semibold text-slate-700">
                                 About Your Work
                             </label>
 
@@ -554,62 +756,82 @@ function ProviderProfileForm() {
                                 value={profile.description}
                                 onChange={handleChange}
                                 rows={4}
-                                placeholder="Describe your experience and services..."
-                                className="w-full border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 resize-none"
+                                maxLength={1000}
+                                placeholder="Describe your experience, expertise and services..."
+                                className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                             />
+
+                            <p className="mt-1 text-right text-xs text-slate-400">
+                                {profile.description.length}/1000 characters
+                            </p>
 
                         </div>
 
                     </section>
 
+                    {/* SERVICE LOCATION */}
 
-                    {/* LOCATION */}
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-                    <section className="bg-white rounded-2xl p-5 sm:p-7 border border-gray-100">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-xl bg-green-50 p-3 text-green-600">
+                                <MapPin size={22} />
+                            </div>
 
-                        <h2 className="text-lg font-bold text-gray-900">
-                            Service Location
-                        </h2>
+                            <div>
+                                <h3 className="font-bold text-slate-900">
+                                    Service Location
+                                </h3>
 
-                        <p className="text-sm text-gray-500 mt-1">
-                            Where do you provide your services?
-                        </p>
+                                <p className="text-xs text-slate-500">
+                                    Where do you provide your services?
+                                </p>
+                            </div>
+                        </div>
 
                         <textarea
                             name="address"
                             value={profile.address}
                             onChange={handleChange}
                             rows={3}
-                            placeholder="Enter your complete address, city and PIN code"
-                            className="w-full mt-5 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 resize-none"
+                            maxLength={300}
+                            placeholder="Enter complete address, city and PIN code"
+                            className="mt-6 w-full resize-none rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                             required
                         />
 
                     </section>
 
-
                     {/* WORK GALLERY */}
 
-                    <section className="bg-white rounded-2xl p-5 sm:p-7 border border-gray-100">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
 
-                        <h2 className="text-lg font-bold text-gray-900">
-                            Work Gallery
-                        </h2>
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-xl bg-orange-50 p-3 text-orange-600">
+                                <Camera size={22} />
+                            </div>
 
-                        <p className="text-sm text-gray-500 mt-1">
-                            Show customers examples of your previous work.
-                        </p>
+                            <div>
+                                <h3 className="font-bold text-slate-900">
+                                    Work Gallery
+                                </h3>
 
-                        <label className="mt-5 flex flex-col items-center justify-center border-2 border-dashed border-blue-200 bg-blue-50 rounded-2xl p-8 cursor-pointer hover:bg-blue-100 transition">
+                                <p className="text-xs text-slate-500">
+                                    Showcase your previous work.
+                                </p>
+                            </div>
+                        </div>
 
-                            <span className="text-3xl">📸</span>
+                        <label className="mt-6 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50 p-8 text-center transition hover:bg-blue-100">
 
-                            <span className="mt-3 text-sm font-semibold text-blue-700">
+                            <ImagePlus size={35} className="text-blue-600" />
+
+                            <span className="mt-3 text-sm font-bold text-blue-700">
                                 Upload Work Images
                             </span>
 
-                            <span className="mt-1 text-xs text-gray-500">
-                                Maximum 5 images, 2 MB each
+                            <span className="mt-1 text-xs text-slate-500">
+                                Maximum 5 images · 2 MB each
                             </span>
 
                             <input
@@ -617,35 +839,36 @@ function ProviderProfileForm() {
                                 accept="image/*"
                                 multiple
                                 onChange={handleGalleryChange}
+                                disabled={galleryPreview.length >= 5}
                                 className="hidden"
                             />
 
                         </label>
 
-
                         {galleryPreview.length > 0 && (
 
-                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 mt-5">
+                            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
 
                                 {galleryPreview.map((image, index) => (
 
                                     <div
-                                        key={index}
-                                        className="relative aspect-square rounded-xl overflow-hidden"
+                                        key={`${index}-${image.slice(0, 30)}`}
+                                        className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200"
                                     >
 
                                         <img
                                             src={image}
-                                            alt={`Work ${index + 1}`}
-                                            className="w-full h-full object-cover"
+                                            alt={`Work sample ${index + 1}`}
+                                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                                         />
 
                                         <button
                                             type="button"
                                             onClick={() => removeGalleryImage(index)}
-                                            className="absolute top-1 right-1 w-7 h-7 bg-white text-red-500 rounded-full shadow"
+                                            aria-label={`Remove image ${index + 1}`}
+                                            className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-red-500 shadow-md transition hover:bg-red-50"
                                         >
-                                            ×
+                                            <X size={17} />
                                         </button>
 
                                     </div>
@@ -656,28 +879,46 @@ function ProviderProfileForm() {
 
                         )}
 
+                        <p className="mt-4 text-xs font-medium text-slate-400">
+                            {galleryPreview.length} / 5 images uploaded
+                        </p>
+
                     </section>
 
+                    {/* SUBMIT BUTTONS */}
 
-                    {/* SUBMIT */}
-
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row">
 
                         <button
                             type="button"
                             onClick={() => navigate(-1)}
-                            className="flex-1 py-4 rounded-xl border border-gray-200 bg-white text-gray-700 font-semibold"
+                            disabled={saving}
+                            className="flex-1 rounded-xl border border-slate-200 bg-white py-4 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                         >
                             Cancel
                         </button>
 
                         <button
                             type="submit"
-                            className="flex-1 py-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm transition"
+                            disabled={saving}
+                            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 py-4 font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            {isEditing
-                                ? "Save Changes"
-                                : "Create Provider Profile →"}
+
+                            {saving ? (
+                                <>
+                                    <Loader2 size={19} className="animate-spin" />
+                                    Saving Profile...
+                                </>
+                            ) : (
+                                <>
+                                    <CheckCircle size={19} />
+
+                                    {isEditing
+                                        ? "Save Changes"
+                                        : "Create Provider Profile"}
+                                </>
+                            )}
+
                         </button>
 
                     </div>

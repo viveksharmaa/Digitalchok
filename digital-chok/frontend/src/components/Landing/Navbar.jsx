@@ -1,59 +1,27 @@
-
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
 import {
   Menu,
   X,
-  ArrowRight,
+  Home,
   LogOut,
+  User,
+  LayoutDashboard,
+  BriefcaseBusiness,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("");
 
-  const { isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
-
-  const navLinks = [
-    { name: "About", href: "#about" },
-    { name: "How It Works", href: "#how-it-works" },
-    { name: "Features", href: "#features" },
-    { name: "FAQs", href: "#faq" },
-  ];
 
   const closeMenu = () => setMenuOpen(false);
 
-  // Track active section while scrolling
-  useEffect(() => {
-    const sections = navLinks
-      .map((link) => document.querySelector(link.href))
-      .filter(Boolean);
-
-    if (!sections.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(`#${entry.target.id}`);
-          }
-        });
-      },
-      {
-        rootMargin: "-100px 0px -60% 0px",
-        threshold: 0,
-      }
-    );
-
-    sections.forEach((section) => observer.observe(section));
-
-    return () => observer.disconnect();
-  }, []);
-
-  // Logout handler
+  // LOGOUT
   const handleLogout = async () => {
     try {
       await logout();
@@ -64,128 +32,162 @@ const Navbar = () => {
     }
   };
 
-  // Active link styling
-  const getLinkClass = (href) => {
-    const isActive = activeSection === href;
+  // DASHBOARD NAVIGATION
+  const handleDashboard = () => {
+    closeMenu();
 
-    return `relative w-fit text-sm font-medium transition-colors duration-200 ${
-      isActive
-        ? "text-blue-600 after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:bg-blue-600"
-        : "text-gray-600 hover:text-blue-600"
-    }`;
+    if (user?.role === "provider") {
+      navigate("/provider-dashboard");
+    } else {
+      navigate("/home");
+    }
   };
 
-  return (
-    <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur-md">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+  const navLinks = [
+    { name: "Home", href: "#home" },
+    { name: "Services", href: "#services" },
+    { name: "How It Works", href: "#how-it-works" },
+  ];
 
-        {/* Logo */}
+  return (
+    <nav className="sticky top-0 z-50 border-b border-slate-100 bg-white/95 backdrop-blur-lg">
+
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+
+        {/* LOGO */}
         <Link
           to="/"
-          onClick={() => {
-            closeMenu();
-            setActiveSection("");
-          }}
+          onClick={closeMenu}
           className="flex items-center gap-2"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white">
-            D
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-200">
+            <Home size={24} />
           </div>
 
-          <span className="text-xl font-bold tracking-tight text-gray-900">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Digital <span className="text-blue-600">Chok</span>
-          </span>
+          </h1>
         </Link>
 
-        {/* Desktop Navigation */}
+        {/* DESKTOP NAVIGATION */}
         <div className="hidden items-center gap-8 md:flex">
           {navLinks.map((link) => (
             <a
               key={link.name}
               href={link.href}
-              className={getLinkClass(link.href)}
+              className="text-sm font-semibold text-slate-700 transition hover:text-blue-600"
             >
               {link.name}
             </a>
           ))}
         </div>
 
-        {/* Desktop Auth Buttons */}
+        {/* DESKTOP AUTH BUTTONS */}
         <div className="hidden items-center gap-3 md:flex">
+
           {isAuthenticated ? (
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100"
-            >
-              <LogOut size={16} />
-              Logout
-            </button>
+            <>
+              <button
+                onClick={handleDashboard}
+                className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 font-semibold text-slate-700 transition hover:text-blue-600"
+              >
+                {user?.role === "provider" ? (
+                  <BriefcaseBusiness size={18} />
+                ) : (
+                  <LayoutDashboard size={18} />
+                )}
+
+                Dashboard
+              </button>
+
+              <button
+                onClick={handleLogout}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-50 px-5 py-3 font-semibold text-red-600 transition hover:bg-red-100"
+              >
+                <LogOut size={18} />
+                Logout
+              </button>
+            </>
           ) : (
             <>
               <Link
                 to="/login"
-                className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
+                className="rounded-lg px-4 py-2.5 font-semibold text-slate-700 transition hover:text-blue-600"
               >
                 Login
               </Link>
 
               <Link
                 to="/signup"
-                className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+                className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700"
               >
-                Get Started
-                <ArrowRight size={16} />
+                Sign Up
               </Link>
             </>
           )}
         </div>
 
-        {/* Mobile Menu Button */}
+        {/* MOBILE MENU BUTTON */}
         <button
           onClick={() => setMenuOpen(!menuOpen)}
-          className="rounded-lg p-2 text-gray-700 hover:bg-gray-100 md:hidden"
+          className="rounded-lg p-2 text-slate-700 md:hidden"
           aria-label="Toggle navigation"
         >
-          {menuOpen ? <X size={24} /> : <Menu size={24} />}
+          {menuOpen ? <X size={25} /> : <Menu size={25} />}
         </button>
-      </nav>
+      </div>
 
-      {/* Mobile Navigation */}
+      {/* MOBILE MENU */}
       {menuOpen && (
-        <div className="border-t border-gray-100 bg-white px-5 py-5 md:hidden">
-          <div className="flex flex-col gap-4">
+        <div className="border-t border-slate-100 bg-white px-5 py-5 shadow-lg md:hidden">
+
+          <div className="flex flex-col gap-5">
 
             {navLinks.map((link) => (
               <a
                 key={link.name}
                 href={link.href}
                 onClick={closeMenu}
-                className={`w-fit font-medium transition-colors duration-200 ${
-                  activeSection === link.href
-                    ? "border-b-2 border-blue-600 pb-1 text-blue-600"
-                    : "text-gray-700 hover:text-blue-600"
-                }`}
+                className="font-medium text-slate-700 transition hover:text-blue-600"
               >
                 {link.name}
               </a>
             ))}
 
-            {/* Mobile Auth Buttons */}
-            <div className="mt-2 flex gap-3 border-t border-gray-100 pt-4">
+            <div className="border-t border-slate-100 pt-4">
+
               {isAuthenticated ? (
-                <button
-                  onClick={handleLogout}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 py-2.5 font-semibold text-red-700 transition hover:bg-red-50"
-                >
-                  <LogOut size={16} />
-                  Logout
-                </button>
+                <div className="flex flex-col gap-4">
+
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    <User size={18} className="text-blue-600" />
+                    {user?.name || "Welcome"}
+                  </div>
+
+                  <button
+                    onClick={handleDashboard}
+                    className="flex items-center gap-2 font-semibold text-blue-600"
+                  >
+                    <LayoutDashboard size={18} />
+                    Dashboard
+                  </button>
+
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 font-semibold text-red-600"
+                  >
+                    <LogOut size={18} />
+                    Logout
+                  </button>
+
+                </div>
               ) : (
-                <>
+                <div className="flex flex-col gap-4">
+
                   <Link
                     to="/login"
                     onClick={closeMenu}
-                    className="flex-1 rounded-lg border border-gray-200 py-2.5 text-center font-semibold text-gray-700"
+                    className="font-semibold text-slate-700"
                   >
                     Login
                   </Link>
@@ -193,17 +195,18 @@ const Navbar = () => {
                   <Link
                     to="/signup"
                     onClick={closeMenu}
-                    className="flex-1 rounded-lg bg-blue-600 py-2.5 text-center font-semibold text-white hover:bg-blue-700"
+                    className="w-fit rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white"
                   >
-                    Get Started
+                    Sign Up
                   </Link>
-                </>
+
+                </div>
               )}
             </div>
           </div>
         </div>
       )}
-    </header>
+    </nav>
   );
 };
 

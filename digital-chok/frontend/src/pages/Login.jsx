@@ -35,7 +35,10 @@ const Login = () => {
 
       const loggedInUser = response.user;
 
-      if (loggedInUser.role === "provider") {
+      if (loggedInUser.role === "admin") {
+        navigate("/admin/services", { replace: true });
+
+      } else if (loggedInUser.role === "provider") {
         navigate("/provider-dashboard", { replace: true });
 
       } else if (loggedInUser.role === "customer") {

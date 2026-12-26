@@ -1,311 +1,585 @@
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
-import React from "react";
-import { Link } from "react-router-dom";
 import {
   ArrowRight,
   MapPin,
   Search,
   ShieldCheck,
-  Users,
-  Clock,
-  CheckCircle,
-  BriefcaseBusiness,
   Star,
-  Phone,
-  UserPlus,
-  Handshake,
+  CheckCircle,
+  Menu,
+  X,
   Wrench,
+  Zap,
+  Hammer,
+  Paintbrush,
+  Wind,
+  Sparkles,
+  Car,
+  Droplets,
   Home,
-  GraduationCap,
-  HeartPulse,
-  ChevronDown,
+  User,
+  CalendarCheck,
+  BriefcaseBusiness,
+  LocateFixed,
+  Users,
+  Settings,
+  Scissors,
 } from "lucide-react";
 
 const LandingContent = () => {
-  const features = [
-    {
-      icon: MapPin,
-      title: "Location Based Services",
-      description:
-        "Discover service providers who work in your locality and can reach your location.",
-    },
-    {
-      icon: ShieldCheck,
-      title: "Detailed Profiles",
-      description:
-        "View professional details, experience, service information and customer feedback.",
-    },
-    {
-      icon: Clock,
-      title: "Availability Information",
-      description:
-        "Check whether a service provider is currently available before contacting them.",
-    },
-    {
-      icon: Star,
-      title: "Ratings & Reviews",
-      description:
-        "Make better decisions by exploring ratings and feedback from other customers.",
-    },
+  const navigate = useNavigate();
+
+  const [searchService, setSearchService] = useState("");
+  const [location, setLocation] = useState("");
+  const [coordinates, setCoordinates] = useState(null);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const [mobileMenu, setMobileMenu] = useState(false);
+
+  // POPULAR SERVICES
+  const services = [
+    { name: "Electrician", icon: Zap, color: "bg-yellow-50 text-yellow-600" },
+    { name: "Plumber", icon: Wrench, color: "bg-blue-50 text-blue-600" },
+    { name: "Carpenter", icon: Hammer, color: "bg-orange-50 text-orange-600" },
+    { name: "Painter", icon: Paintbrush, color: "bg-pink-50 text-pink-600" },
+    { name: "AC Repair", icon: Wind, color: "bg-cyan-50 text-cyan-600" },
+    { name: "Cleaning", icon: Sparkles, color: "bg-green-50 text-green-600" },
+    { name: "Mechanic", icon: Car, color: "bg-purple-50 text-purple-600" },
+    { name: "RO Repair", icon: Droplets, color: "bg-sky-50 text-sky-600" },
+    { name: "Appliance Repair", icon: Settings, color: "bg-indigo-50 text-indigo-600" },
+    { name: "Hair Salon", icon: Scissors, color: "bg-rose-50 text-rose-600" },
+    { name: "Home Services", icon: Home, color: "bg-amber-50 text-amber-600" },
   ];
 
+  // HOW IT WORKS
   const steps = [
     {
       number: "01",
-      icon: Search,
-      title: "Search a Service",
+      title: "Select Your Role",
       description:
-        "Choose the service you need and explore professionals working in your area.",
+        "Choose whether you want to find a professional or provide a service.",
+      icon: Users,
     },
     {
       number: "02",
-      icon: Users,
-      title: "Explore Professionals",
+      title: "Choose Service",
       description:
-        "Compare profiles, service prices, location, availability and ratings.",
+        "Select your required service and find professionals near your location.",
+      icon: Search,
     },
     {
       number: "03",
-      icon: Phone,
-      title: "Contact the Provider",
+      title: "Book Service",
       description:
-        "Connect directly with the professional and discuss your requirements.",
+        "Select your preferred provider and submit your booking request.",
+      icon: CalendarCheck,
     },
     {
       number: "04",
-      icon: CheckCircle,
-      title: "Get Your Work Done",
+      title: "Service Completed",
       description:
-        "Arrange the service at your convenience and get your work completed.",
+        "Get your work completed and share your experience with us.",
+      icon: CheckCircle,
     },
   ];
 
-  const benefits = [
-    "Find local professionals in one place",
-    "Explore service details and pricing",
-    "Check provider location and availability",
-    "Connect directly with service providers",
-    "Discover skilled workers in your community",
-  ];
+  // GET CURRENT LOCATION
+  const getCurrentLocation = () => {
+    setLocationError("");
 
-  const faqs = [
-    {
-      question: "What is Digital Chok?",
-      answer:
-        "Digital Chok is a local service marketplace that helps customers discover and connect with service providers in their area.",
-    },
-    {
-      question: "How can I find a service provider?",
-      answer:
-        "You can explore services, select your location and browse professionals who provide services in your area.",
-    },
-    {
-      question: "Can I register as a service provider?",
-      answer:
-        "Yes. Skilled professionals can create their profiles, add service details and connect with potential customers.",
-    },
-    {
-      question: "Can I check the price before contacting a provider?",
-      answer:
-        "Service providers can display their pricing information on their profiles so customers can understand the expected cost.",
-    },
-  ];
+    if (!navigator.geolocation) {
+      setLocationError("Your browser does not support location access.");
+      return;
+    }
+
+    setLocationLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+
+        setCoordinates({ latitude, longitude });
+
+        try {
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
+          );
+
+          if (!response.ok) {
+            throw new Error("Unable to find your address.");
+          }
+
+          const data = await response.json();
+          const address = data.display_name || `${latitude}, ${longitude}`;
+
+          setLocation(address);
+        } catch (error) {
+          setLocation(`${latitude}, ${longitude}`);
+          setLocationError(
+            "Exact coordinates captured. Address could not be fetched."
+          );
+        } finally {
+          setLocationLoading(false);
+        }
+      },
+      (error) => {
+        setLocationLoading(false);
+
+        if (error.code === 1) {
+          setLocationError(
+            "Please allow location permission in your browser."
+          );
+        } else if (error.code === 2) {
+          setLocationError("Your current location is unavailable.");
+        } else {
+          setLocationError(
+            "Location request timed out. Please try again."
+          );
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  };
+
+  // SEARCH PROVIDERS
+  const handleSearch = (e) => {
+    e.preventDefault();
+
+    if (!searchService.trim()) {
+      alert("Please select a service first.");
+      return;
+    }
+
+    if (!location.trim()) {
+      alert("Please enter your location or use current location.");
+      return;
+    }
+
+    const params = new URLSearchParams();
+
+    params.set("service", searchService.trim());
+    params.set("location", location.trim());
+
+    if (coordinates) {
+      params.set("lat", coordinates.latitude);
+      params.set("lng", coordinates.longitude);
+    }
+
+    navigate(`/providers?${params.toString()}`);
+  };
+
+  // CLICK ON SERVICE
+  const handleServiceClick = (service) => {
+    navigate(`/providers?service=${encodeURIComponent(service)}`);
+  };
 
   return (
-    <main className="bg-white text-gray-800">
-
+    <main className="overflow-hidden bg-white text-slate-800">
       {/* HERO SECTION */}
-      <section className="bg-blue-50">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 md:grid-cols-2 md:py-28 lg:px-8">
+      <section
+        id="home"
+        className=" relative bg-gradient-to-br from-blue-50 via-white to-sky-100"
+      >
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 md:grid-cols-2 md:py-24 lg:px-8">
 
-          <div>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-600">
-              <MapPin size={16} />
-              Your Local Service Marketplace
+          {/* LEFT CONTENT */}
+          <div className="relative z-10">
+
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-600 shadow-sm">
+              <MapPin size={17} />
+              Your Trusted Local Service Marketplace
             </div>
 
-            <h1 className="text-4xl font-bold leading-tight text-gray-900 md:text-5xl lg:text-6xl">
-              Find Local Services.
-              <span className="block text-blue-600">
-                Connect with Professionals.
-              </span>
+            <h1 className="text-5xl font-extrabold leading-tight tracking-tight text-slate-900 drop-shadow-xl md:text-6xl lg:text-7xl">
+              Smart Solutions for
+              <span className="block text-blue-600 drop-shadow-xl">All Your Location-Based</span>
+              <span className="block text-blue-600 drop-shadow-xl">Service</span>
             </h1>
 
-            <p className="mt-6 max-w-xl text-lg leading-8 text-gray-600">
-              Digital Chok makes it easier to discover skilled
-              professionals around you. Explore service profiles,
-              compare information and connect with the right person
-              for your everyday needs.
+            <div className="mt-7 h-1.5 w-20 rounded-full bg-blue-500" />
+
+            <p className="mt-7 max-w-lg text-lg leading-8 text-slate-600 md:text-xl">
+              Trusted local professionals for your home. Fast, easy and reliable.
             </p>
 
+            {/* CTA BUTTONS */}
             <div className="mt-8 flex flex-wrap gap-4">
               <Link
                 to="/services"
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3.5 font-semibold text-white transition hover:bg-blue-700"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 font-bold text-white shadow-lg shadow-blue-200 transition hover:-translate-y-1 hover:bg-blue-700"
               >
                 Explore Services
-                <ArrowRight size={18} />
+                <ArrowRight size={19} />
               </Link>
 
               <Link
-                to="/provider/register"
-                className="rounded-lg border border-gray-300 bg-white px-6 py-3.5 font-semibold text-gray-700 transition hover:border-blue-600 hover:text-blue-600"
+                to="/signup?role=provider"
+                className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-6 py-3.5 font-bold text-blue-700 transition hover:bg-blue-50"
               >
-                Join as Provider
+                Become a Provider
+                <BriefcaseBusiness size={19} />
               </Link>
             </div>
 
-            <div className="mt-8 flex items-center gap-2 text-sm text-gray-500">
-              <CheckCircle size={17} className="text-blue-600" />
-              Discover services. Connect locally.
+            {/* FEATURE CARDS */}
+            <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {[
+                { icon: Search, title: "Browse", sub: "Services" },
+                { icon: CalendarCheck, title: "Easy", sub: "Booking" },
+                { icon: ShieldCheck, title: "Trusted", sub: "Professionals" },
+                { icon: MapPin, title: "Exact", sub: "Location" },
+              ].map((item) => {
+                const Icon = item.icon;
+
+                return (
+                  <div
+                    key={item.title}
+                    className="rounded-2xl border border-white bg-white/90 p-4 text-center shadow-md transition hover:-translate-y-1 hover:shadow-xl"
+                  >
+                    <Icon size={32} className="mx-auto text-blue-600" />
+
+                    <p className="mt-3 font-bold text-slate-900">
+                      {item.title}
+                    </p>
+
+                    <p className="text-sm text-slate-600">{item.sub}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* Hero Illustration */}
+          {/* RIGHT SIDE VISUAL */}
           <div className="relative">
-            <div className="rounded-3xl bg-blue-100 p-6 md:p-10">
-              <div className="rounded-2xl bg-white p-6 shadow-sm md:p-8">
+            <div className="rounded-[2rem] border border-blue-100 bg-white p-5 shadow-2xl shadow-blue-100 md:p-7">
 
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-gray-500">
-                      Welcome to
-                    </p>
-                    <h2 className="mt-1 text-2xl font-bold text-gray-900">
-                      Digital Chok
-                    </h2>
+              {/* PREVIEW NAVBAR */}
+              <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+                <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                  <Home className="text-blue-600" />
+                  Digital Chok
+                </div>
+
+                <div className="hidden items-center gap-5 text-xs font-semibold text-slate-500 sm:flex">
+                  <span>Home</span>
+                  <span>Services</span>
+                  <span>How It Works</span>
+                </div>
+              </div>
+
+              {/* PREVIEW HERO */}
+              <div className="grid items-center gap-5 py-7 sm:grid-cols-2">
+                <div>
+                  <h2 className="text-2xl font-extrabold leading-tight text-slate-900 md:text-3xl">
+                    Professional care for your home,
+                    <span className="text-blue-600">
+                      {" "}just a click away.
+                    </span>
+                  </h2>
+
+                  <p className="mt-3 text-sm leading-6 text-slate-500">
+                    Find the right professional for your everyday needs.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-center rounded-2xl bg-gradient-to-br from-blue-100 to-sky-50 p-5">
+                  <div className="relative flex h-40 w-full items-center justify-center">
+                    <Home
+                      size={115}
+                      strokeWidth={1.3}
+                      className="text-blue-500"
+                    />
+
+                    <Wrench
+                      size={35}
+                      className="absolute bottom-2 right-4 text-blue-700"
+                    />
+
+                    <Sparkles
+                      size={25}
+                      className="absolute left-5 top-3 text-yellow-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* MINI SEARCH */}
+              <form
+                onSubmit={handleSearch}
+                className="rounded-2xl border border-slate-100 bg-slate-50 p-3 shadow-sm"
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+
+                  <div className="flex items-center gap-3 rounded-xl bg-white px-3 py-3">
+                    <Search size={20} className="shrink-0 text-blue-600" />
+
+                    <input
+                      type="text"
+                      value={searchService}
+                      onChange={(e) => setSearchService(e.target.value)}
+                      placeholder="What service do you need?"
+                      list="service-options"
+                      className="w-full min-w-0 bg-transparent text-sm outline-none"
+                    />
+
+                    <datalist id="service-options">
+                      {services.map((service) => (
+                        <option key={service.name} value={service.name} />
+                      ))}
+                    </datalist>
                   </div>
 
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white">
-                    <MapPin size={24} />
+                  <div className="flex items-center gap-2 rounded-xl bg-white px-3 py-3">
+                    <MapPin size={20} className="shrink-0 text-blue-600" />
+
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => {
+                        setLocation(e.target.value);
+                        setCoordinates(null);
+                      }}
+                      placeholder="Enter your exact location"
+                      className="w-full min-w-0 bg-transparent text-sm outline-none"
+                    />
                   </div>
                 </div>
 
-                <div className="mt-6 rounded-lg border border-gray-200 p-4">
-                  <div className="flex items-center gap-3 text-gray-500">
-                    <Search size={20} className="text-blue-600" />
-                    <span>What service do you need?</span>
-                  </div>
+                <button
+                  type="button"
+                  onClick={getCurrentLocation}
+                  disabled={locationLoading}
+                  className="mt-3 flex items-center gap-2 px-2 text-sm font-semibold text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                >
+                  <LocateFixed size={17} />
+
+                  {locationLoading
+                    ? "Detecting your location..."
+                    : "Use My Current Location"}
+                </button>
+
+                {locationError && (
+                  <p className="mt-2 px-2 text-xs text-red-500">
+                    {locationError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 font-bold text-white transition hover:bg-blue-700"
+                >
+                  Search Professionals
+                  <ArrowRight size={18} />
+                </button>
+              </form>
+
+              {/* TRUST POINTS */}
+              <div className="mt-5 flex flex-wrap justify-between gap-3 text-xs font-semibold text-slate-500">
+                <span className="flex items-center gap-1">
+                  <ShieldCheck size={16} className="text-blue-600" />
+                  Trusted Professionals
+                </span>
+
+                <span className="flex items-center gap-1">
+                  <MapPin size={16} className="text-blue-600" />
+                  Location Based
+                </span>
+
+                <span className="flex items-center gap-1">
+                  <Star size={16} className="text-yellow-500" />
+                  Customer Reviews
+                </span>
+              </div>
+
+              {/* POPULAR SERVICES PREVIEW */}
+              <div className="mt-8">
+                <div className="mb-4 flex items-center justify-between">
+                  <h3 className="font-extrabold text-slate-900">
+                    Popular Services
+                  </h3>
+
+                  <a
+                    href="#services"
+                    className="text-sm font-semibold text-blue-600"
+                  >
+                    View All
+                  </a>
                 </div>
 
-                <div className="mt-5 space-y-3">
-                  <div className="flex items-center gap-3 rounded-lg bg-gray-50 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                      <BriefcaseBusiness size={22} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-800">
-                        Local Professionals
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        Skilled people near your area
-                      </p>
-                    </div>
-                  </div>
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                  {services.slice(0, 5).map((service) => {
+                    const Icon = service.icon;
 
-                  <div className="flex items-center gap-3 rounded-lg bg-gray-50 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                      <ShieldCheck size={22} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-800">
-                        Clear Information
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        Profiles, prices and reviews
-                      </p>
-                    </div>
-                  </div>
+                    return (
+                      <button
+                        key={service.name}
+                        type="button"
+                        onClick={() => handleServiceClick(service.name)}
+                        className="rounded-xl border border-slate-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                      >
+                        <div
+                          className={`mx-auto flex h-11 w-11 items-center justify-center rounded-xl ${service.color}`}
+                        >
+                          <Icon size={23} />
+                        </div>
 
-                  <div className="flex items-center gap-3 rounded-lg bg-gray-50 p-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                      <Handshake size={22} />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-800">
-                        Easy Connection
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        Connect with service providers
-                      </p>
-                    </div>
-                  </div>
+                        <p className="mt-2 text-xs font-bold text-slate-700">
+                          {service.name}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
-
               </div>
             </div>
-          </div>
 
+            {/* FLOATING TRUST CARD */}
+            <div className="absolute -right-3 top-20 hidden w-44 rounded-2xl border border-slate-100 bg-white p-4 shadow-xl lg:block">
+              <ShieldCheck size={27} className="text-blue-600" />
+
+              <h3 className="mt-2 font-bold text-slate-900">
+                Trusted Professionals
+              </h3>
+
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Explore detailed provider profiles.
+              </p>
+            </div>
+
+            {/* FLOATING RATING CARD */}
+            <div className="absolute -bottom-7 -left-8 hidden w-48 rounded-2xl border border-slate-100 bg-white p-4 shadow-xl lg:block">
+              <div className="flex items-center gap-2">
+                <Star
+                  className="fill-yellow-400 text-yellow-400"
+                  size={22}
+                />
+
+                <span className="font-extrabold text-slate-900">
+                  Customer Ratings
+                </span>
+              </div>
+
+              <p className="mt-2 text-xs text-slate-500">
+                Make informed choices with customer feedback.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ABOUT SECTION */}
-      <section id="about" className="scroll-mt-24 py-20 md:py-24">
+      {/* LOCATION FEATURES */}
+      <section className="bg-white py-12">
+        <div className="mx-auto grid max-w-7xl gap-5 px-5 md:grid-cols-3 lg:px-8">
+          {[
+            {
+              icon: ShieldCheck,
+              title: "Trusted Professionals",
+              description:
+                "Explore detailed profiles and professional information.",
+            },
+            {
+              icon: MapPin,
+              title: "Location-Based Services",
+              description:
+                "Discover professionals who serve your locality.",
+            },
+            {
+              icon: Star,
+              title: "Customer Ratings",
+              description:
+                "Use customer feedback to make informed decisions.",
+            },
+          ].map((feature) => {
+            const Icon = feature.icon;
+
+            return (
+              <div
+                key={feature.title}
+                className="flex items-center gap-5 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+              >
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                  <Icon size={29} />
+                </div>
+
+                <div>
+                  <h3 className="font-bold text-slate-900">
+                    {feature.title}
+                  </h3>
+
+                  <p className="mt-1 text-sm leading-6 text-slate-500">
+                    {feature.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* POPULAR SERVICES */}
+      <section
+        id="services"
+        className="scroll-mt-24 bg-slate-50 py-20"
+      >
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
-          <div className="mx-auto max-w-3xl text-center">
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
+                Explore Our Services
+              </p>
 
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
-              About Digital Chok
-            </p>
+              <h2 className="mt-3 text-3xl font-extrabold text-slate-900 md:text-4xl">
+                Popular Services
+              </h2>
 
-            <h2 className="mt-4 text-3xl font-bold text-gray-900 md:text-4xl">
-              Connecting Communities Through Local Services
-            </h2>
+              <p className="mt-3 text-slate-500">
+                Find the right professional for every home service need.
+              </p>
+            </div>
 
-            <p className="mt-6 text-lg leading-8 text-gray-600">
-              Finding a reliable professional for everyday work
-              can sometimes be difficult. Digital Chok brings
-              local service providers and customers together
-              through a simple digital platform.
-            </p>
-
-            <p className="mt-4 leading-8 text-gray-600">
-              Whether you need help with home maintenance,
-              education, repairs or other everyday services,
-              Digital Chok helps you explore available
-              professionals and connect with them conveniently.
-            </p>
+            <Link
+              to="/services"
+              className="inline-flex items-center gap-2 font-bold text-blue-600"
+            >
+              View All Services
+              <ArrowRight size={18} />
+            </Link>
           </div>
 
-          <div className="mt-14 grid gap-6 md:grid-cols-3">
-            <div className="rounded-xl border border-gray-200 p-7">
-              <Users size={30} className="text-blue-600" />
+          <div className="mt-12 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
+            {services.map((service) => {
+              const Icon = service.icon;
 
-              <h3 className="mt-5 text-xl font-semibold text-gray-900">
-                For Customers
-              </h3>
+              return (
+                <button
+                  key={service.name}
+                  type="button"
+                  onClick={() => handleServiceClick(service.name)}
+                  className="group rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-sm transition duration-300 hover:-translate-y-2 hover:border-blue-200 hover:shadow-xl"
+                >
+                  <div
+                    className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${service.color} transition group-hover:scale-110`}
+                  >
+                    <Icon size={31} />
+                  </div>
 
-              <p className="mt-3 leading-7 text-gray-600">
-                Discover professionals, explore their services
-                and connect with the right person for your work.
-              </p>
-            </div>
+                  <h3 className="mt-5 font-bold text-slate-900">
+                    {service.name}
+                  </h3>
 
-            <div className="rounded-xl border border-gray-200 p-7">
-              <BriefcaseBusiness size={30} className="text-blue-600" />
-
-              <h3 className="mt-5 text-xl font-semibold text-gray-900">
-                For Professionals
-              </h3>
-
-              <p className="mt-3 leading-7 text-gray-600">
-                Create a digital profile, showcase your skills
-                and make your services easier to discover.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-gray-200 p-7">
-              <Handshake size={30} className="text-blue-600" />
-
-              <h3 className="mt-5 text-xl font-semibold text-gray-900">
-                For Communities
-              </h3>
-
-              <p className="mt-3 leading-7 text-gray-600">
-                Support local talent and make useful services
-                more accessible to people in your community.
-              </p>
-            </div>
+                  <p className="mt-2 text-xs font-medium text-blue-600">
+                    Explore Providers
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -313,404 +587,138 @@ const LandingContent = () => {
       {/* HOW IT WORKS */}
       <section
         id="how-it-works"
-        className="scroll-mt-24 bg-gray-50 py-20 md:py-24"
+        className="scroll-mt-24 bg-white py-20"
       >
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
-
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
+            <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
               Simple Process
             </p>
 
-            <h2 className="mt-4 text-3xl font-bold text-gray-900 md:text-4xl">
+            <h2 className="mt-3 text-3xl font-extrabold text-slate-900 md:text-4xl">
               How Digital Chok Works
             </h2>
 
-            <p className="mt-5 leading-7 text-gray-600">
-              A simple way to discover local services
-              and connect with professionals.
+            <p className="mt-4 leading-7 text-slate-500">
+              From finding a professional to completing your service,
+              everything is simple.
             </p>
           </div>
 
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((step) => {
+          <div className="mt-14 grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map((step, index) => {
               const Icon = step.icon;
 
               return (
                 <div
                   key={step.number}
-                  className="rounded-xl border border-gray-200 bg-white p-6"
+                  className="relative rounded-2xl border border-slate-100 bg-white p-7 shadow-sm transition hover:-translate-y-2 hover:shadow-xl"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-3xl font-bold text-blue-100">
+                    <span className="text-4xl font-extrabold text-blue-100">
                       {step.number}
                     </span>
 
-                    <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                      <Icon size={22} />
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                      <Icon size={28} />
                     </div>
                   </div>
 
-                  <h3 className="mt-6 text-lg font-semibold text-gray-900">
+                  <h3 className="mt-7 text-lg font-bold text-slate-900">
                     {step.title}
                   </h3>
 
-                  <p className="mt-3 text-sm leading-7 text-gray-600">
+                  <p className="mt-3 text-sm leading-7 text-slate-500">
                     {step.description}
                   </p>
+
+                  {index !== 3 && (
+                    <ArrowRight className="absolute -right-5 top-1/2 hidden text-blue-300 lg:block" />
+                  )}
                 </div>
               );
             })}
           </div>
-        </div>
-      </section>
 
-      {/* FEATURES SECTION */}
-      <section
-        id="features"
-        className="scroll-mt-24 py-20 md:py-24"
-      >
-        <div className="mx-auto max-w-7xl px-5 lg:px-8">
-
-          <div className="grid items-center gap-12 md:grid-cols-2">
-
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
-                Our Features
-              </p>
-
-              <h2 className="mt-4 text-3xl font-bold text-gray-900 md:text-4xl">
-                Everything You Need to Find the Right Professional
-              </h2>
-
-              <p className="mt-6 leading-8 text-gray-600">
-                Digital Chok is designed to make service discovery
-                simple by bringing useful provider information
-                together in one place.
-              </p>
-
-              <ul className="mt-7 space-y-4">
-                {benefits.map((benefit) => (
-                  <li
-                    key={benefit}
-                    className="flex items-start gap-3"
-                  >
-                    <CheckCircle
-                      size={20}
-                      className="mt-1 shrink-0 text-blue-600"
-                    />
-                    <span className="text-gray-700">
-                      {benefit}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              <Link
-                to="/services"
-                className="mt-8 inline-flex items-center gap-2 font-semibold text-blue-600 hover:text-blue-700"
-              >
-                Discover Services
-                <ArrowRight size={18} />
-              </Link>
-            </div>
-
-            <div className="rounded-2xl bg-blue-50 p-8 md:p-12">
-              <div className="rounded-xl bg-white p-7 shadow-sm">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-                    <MapPin size={28} />
-                  </div>
-
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900">
-                      Local Discovery
-                    </h3>
-                    <p className="mt-1 text-sm text-gray-500">
-                      Find services in your area
-                    </p>
-                  </div>
-                </div>
-
-                <div className="my-6 border-t border-gray-100" />
-
-                <div className="space-y-5">
-                  <div>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-medium text-gray-700">
-                        Provider Information
-                      </span>
-                      <span className="text-blue-600">
-                        Available
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-blue-100">
-                      <div className="h-2 w-full rounded-full bg-blue-600" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-medium text-gray-700">
-                        Service Details
-                      </span>
-                      <span className="text-blue-600">
-                        Easy to Explore
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-blue-100">
-                      <div className="h-2 w-4/5 rounded-full bg-blue-600" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-medium text-gray-700">
-                        Customer Connection
-                      </span>
-                      <span className="text-blue-600">
-                        Convenient
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-blue-100">
-                      <div className="h-2 w-5/6 rounded-full bg-blue-600" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* PROVIDER SECTION */}
-      <section className="bg-blue-600 py-20 md:py-24">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 md:grid-cols-2 lg:px-8">
-
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-100">
-              Grow With Digital Chok
-            </p>
-
-            <h2 className="mt-4 text-3xl font-bold text-white md:text-4xl">
-              Are You a Skilled Service Provider?
-            </h2>
-
-            <p className="mt-6 leading-8 text-blue-100">
-              Your skills deserve to be discovered.
-              Create your profile on Digital Chok and
-              introduce your services to people in your area.
-            </p>
+          <div className="mt-12 flex flex-wrap justify-center gap-4">
+            <Link
+              to="/signup?role=customer"
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 font-bold text-white hover:bg-blue-700"
+            >
+              <User size={19} />
+              Join as Customer
+            </Link>
 
             <Link
-              to="/provider/register"
-              className="mt-8 inline-flex items-center gap-2 rounded-lg bg-white px-6 py-3.5 font-semibold text-blue-600 transition hover:bg-blue-50"
+              to="/signup?role=provider"
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-6 py-3.5 font-bold text-blue-600 hover:bg-blue-50"
             >
-              Register as Provider
-              <ArrowRight size={18} />
+              <BriefcaseBusiness size={19} />
+              Join as Provider
             </Link>
           </div>
-
-          <div className="rounded-2xl bg-blue-700 p-8 md:p-10">
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-blue-600">
-                <UserPlus size={28} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-semibold text-white">
-                  Create Your Profile
-                </h3>
-                <p className="mt-1 text-sm text-blue-100">
-                  Start your digital journey
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-7 space-y-4 text-blue-50">
-              <p className="flex items-center gap-3">
-                <CheckCircle size={18} />
-                Showcase your skills
-              </p>
-
-              <p className="flex items-center gap-3">
-                <CheckCircle size={18} />
-                Add your service information
-              </p>
-
-              <p className="flex items-center gap-3">
-                <CheckCircle size={18} />
-                Set your location and pricing
-              </p>
-
-              <p className="flex items-center gap-3">
-                <CheckCircle size={18} />
-                Connect with potential customers
-              </p>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* FAQ SECTION */}
-      <section
-        id="faq"
-        className="scroll-mt-24 py-20 md:py-24"
-      >
-        <div className="mx-auto max-w-3xl px-5">
-
-          <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
-              Frequently Asked Questions
-            </p>
-
-            <h2 className="mt-4 text-3xl font-bold text-gray-900 md:text-4xl">
-              Have Questions?
-            </h2>
-
-            <p className="mt-5 text-gray-600">
-              Here are some answers to help you get started.
-            </p>
-          </div>
-
-          <div className="mt-10 space-y-4">
-            {faqs.map((faq) => (
-              <details
-                key={faq.question}
-                className="group rounded-xl border border-gray-200 p-5"
-              >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-gray-900">
-                  {faq.question}
-
-                  <ChevronDown
-                    size={20}
-                    className="shrink-0 text-blue-600 transition group-open:rotate-180"
-                  />
-                </summary>
-
-                <p className="mt-4 leading-7 text-gray-600">
-                  {faq.answer}
-                </p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FINAL CTA */}
-      <section className="px-5 pb-20 md:pb-24">
-        <div className="mx-auto max-w-7xl rounded-2xl border border-blue-100 bg-blue-50 px-6 py-14 text-center md:px-12">
-
-          <h2 className="text-3xl font-bold text-gray-900 md:text-4xl">
-            Your Local Services Start Here
-          </h2>
-
-          <p className="mx-auto mt-5 max-w-2xl leading-7 text-gray-600">
-            Explore Digital Chok and discover a simpler way
-            to connect with local professionals.
-          </p>
-
-          <Link
-            to="/services"
-            className="mt-8 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3.5 font-semibold text-white transition hover:bg-blue-700"
-          >
-            Get Started
-            <ArrowRight size={18} />
-          </Link>
         </div>
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t border-gray-200 bg-blue-200">
-        <div className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
+      <footer className="bg-slate-950 text-white">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 md:grid-cols-3 lg:px-8">
+          <div>
+            <h2 className="text-2xl font-extrabold">
+              Digital <span className="text-blue-400">Chok</span>
+            </h2>
 
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+            <p className="mt-4 max-w-sm text-sm leading-7 text-slate-400">
+              Your trusted platform to discover skilled local
+              professionals and connect with service providers
+              for your everyday needs.
+            </p>
+          </div>
 
-            <div>
-              <Link
-                to="/"
-                className="text-2xl font-bold text-gray-900"
-              >
-                Digital <span className="text-blue-600">Chok</span>
+          <div>
+            <h3 className="font-bold">Quick Links</h3>
+
+            <div className="mt-5 flex flex-col gap-3 text-sm text-slate-400">
+              <Link to="/" className="hover:text-blue-400">
+                Home
               </Link>
 
-              <p className="mt-4 max-w-xs text-sm leading-7 text-gray-600">
-                Connecting customers with local service
-                providers through a simple digital platform.
-              </p>
+              <a href="#services" className="hover:text-blue-400">
+                Services
+              </a>
+
+              <a href="#how-it-works" className="hover:text-blue-400">
+                How It Works
+              </a>
+
+              <Link to="/login" className="hover:text-blue-400">
+                Login
+              </Link>
             </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-900">
-                Quick Links
-              </h3>
-
-              <div className="mt-4 flex flex-col gap-3 text-sm text-gray-600">
-                <a href="#about" className="hover:text-blue-600">
-                  About Us
-                </a>
-                <a href="#how-it-works" className="hover:text-blue-600">
-                  How It Works
-                </a>
-                <a href="#features" className="hover:text-blue-600">
-                  Features
-                </a>
-                <a href="#faq" className="hover:text-blue-600">
-                  FAQs
-                </a>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-900">
-                For Customers
-              </h3>
-
-              <div className="mt-4 flex flex-col gap-3 text-sm text-gray-600">
-                <Link to="/services" className="hover:text-blue-600">
-                  Explore Services
-                </Link>
-                <Link to="/login" className="hover:text-blue-600">
-                  Customer Login
-                </Link>
-                <Link to="/signup" className="hover:text-blue-600">
-                  Create Account
-                </Link>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-gray-900">
-                For Providers
-              </h3>
-
-              <div className="mt-4 flex flex-col gap-3 text-sm text-gray-600">
-                <Link
-                  to="/provider/register"
-                  className="hover:text-blue-600"
-                >
-                  Become a Provider
-                </Link>
-                <Link
-                  to="/login"
-                  className="hover:text-blue-600"
-                >
-                  Provider Login
-                </Link>
-              </div>
-            </div>
-
           </div>
 
-          <div className="mt-10 border-t border-gray-400 pt-6 text-center text-sm text-gray-900">
-            © {new Date().getFullYear()} Digital Chok. All rights reserved.
-          </div>
+          <div>
+            <h3 className="font-bold">Join Digital Chok</h3>
 
+            <p className="mt-4 text-sm leading-7 text-slate-400">
+              Find local professionals or grow your service business
+              by joining our platform.
+            </p>
+
+            <Link
+              to="/signup"
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-bold hover:bg-blue-700"
+            >
+              Get Started
+              <ArrowRight size={17} />
+            </Link>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-800 py-5 text-center text-sm text-slate-500">
+          © {new Date().getFullYear()} Digital Chok. All Rights Reserved.
         </div>
       </footer>
-
     </main>
   );
 };
