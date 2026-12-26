@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const express = require("express");
@@ -15,23 +16,34 @@ const reviewRoutes = require("./routes/reviewRoutes");
 const serviceRoutes = require("./routes/serviceRoutes");
 
 const app = express();
+
+// ================= CORS CONFIGURATION =================
+
 const allowedOrigins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173"
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://digitalchok.vercel.app",
+  "https://digitalchok-gps6w219q-sharmavivek93897-8973s-projects.vercel.app",
 ];
 
 app.use(helmet());
 
-app.use(cors({
+app.use(
+  cors({
     origin: allowedOrigins,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
-}));
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+// ================= MIDDLEWARE =================
 
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());
+
+// ================= AUTH RATE LIMIT =================
 
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -44,7 +56,8 @@ const authRateLimit = rateLimit({
   },
 });
 
-// Home Route
+// ================= HOME ROUTE =================
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -52,7 +65,8 @@ app.get("/", (req, res) => {
   });
 });
 
-// Database Health Check
+// ================= DATABASE HEALTH CHECK =================
+
 app.get("/api/health", (req, res) => {
   const isConnected = mongoose.connection.readyState === 1;
 
@@ -63,14 +77,18 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Routes
+// ================= API ROUTES =================
+
 app.use("/api/v1/auth/login", authRateLimit);
 app.use("/api/v1/auth/signup", authRateLimit);
+
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/providers", providerRoutes);
 app.use("/api/v1/bookings", bookingRoutes);
 app.use("/api/v1/reviews", reviewRoutes);
 app.use("/api/v1/services", serviceRoutes);
+
+// ================= 404 HANDLER =================
 
 app.use((req, res) => {
   res.status(404).json({
@@ -79,21 +97,27 @@ app.use((req, res) => {
   });
 });
 
+// ================= ERROR HANDLER =================
+
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
   }
 
   console.error("Request error:", error.message);
+
   return res.status(error.status || 500).json({
     success: false,
-    message: error.status === 400
-      ? "Invalid request payload"
-      : error.status === 413
-        ? "Request payload is too large"
-        : "Internal server error",
+    message:
+      error.status === 400
+        ? "Invalid request payload"
+        : error.status === 413
+          ? "Request payload is too large"
+          : "Internal server error",
   });
 });
+
+// ================= START SERVER =================
 
 const PORT = process.env.PORT || 8000;
 
@@ -114,6 +138,7 @@ const startServer = async () => {
   }
 
   await connectDB();
+
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
